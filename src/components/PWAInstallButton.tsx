@@ -8,18 +8,17 @@ export const PWAInstallButton: React.FC = () => {
   const { setNotification } = useApp();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
-  // If already running as an installed PWA, hide the button
   if (isInstalled) {
     return null;
   }
 
-  // Chromium / Android / Desktop flow
   if (isInstallable) {
     return (
       <button
+        type="button"
         onClick={install}
-        className="flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 px-3 py-1.5 text-xs font-bold shadow-md transition cursor-pointer"
-        title="Instalar App en el dispositivo para portería y uso sin conexión"
+        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0C5528] hover:bg-[#08381B] text-white px-3 py-1.5 text-xs font-semibold transition-ui cursor-pointer whitespace-nowrap shrink-0"
+        title="Instalar aplicación en el dispositivo"
       >
         <Download className="w-3.5 h-3.5" />
         <span>Instalar App</span>
@@ -27,47 +26,50 @@ export const PWAInstallButton: React.FC = () => {
     );
   }
 
-  // iOS Safari flow (beforeinstallprompt is not supported by WebKit)
   if (isIOS) {
     return (
       <>
         <button
+          type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white px-3 py-1.5 text-xs font-bold transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-[#F1F3F0] border border-[#E2E6E2] text-[#141E19] px-3 py-1.5 text-xs font-semibold transition-ui cursor-pointer whitespace-nowrap shrink-0"
         >
-          <Smartphone className="w-3.5 h-3.5 text-amber-300" />
+          <Smartphone className="w-3.5 h-3.5 text-[#0C5528]" />
           <span>Instalar en iOS</span>
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-            <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl border border-slate-200 text-slate-800">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h3 className="text-sm font-extrabold flex items-center gap-2">
-                  <Smartphone className="w-4 h-4 text-emerald-700" />
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4 animate-backdrop-fade">
+            <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl border border-[#E2E6E2] text-[#141E19] animate-modal-pop">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E2E6E2]">
+                <h3 className="text-sm font-bold flex items-center gap-2">
+                  <Smartphone className="w-4 h-4 text-[#0C5528]" />
                   Instalar en iPhone / iPad
                 </h3>
                 <button
+                  type="button"
+                  aria-label="Cerrar guía de instalación"
                   onClick={() => setShowIOSGuide(false)}
-                  className="p-1 rounded-lg hover:bg-slate-100 text-slate-400"
+                  className="p-1.5 rounded-lg hover:bg-[#F1F3F0] text-[#5A6760] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="mt-3 text-xs text-slate-600 space-y-2 leading-relaxed">
+              <div className="mt-3 text-xs text-[#5A6760] space-y-2.5 leading-relaxed">
                 <p>
-                  1. Toca el botón <strong>Compartir</strong> (ícono con flecha hacia arriba) en la barra inferior de Safari.
+                  1. Toca el botón <strong className="text-[#141E19]">Compartir</strong> en la barra inferior de Safari.
                 </p>
                 <p>
-                  2. Desliza hacia abajo y selecciona <strong>"Agregar a Inicio"</strong>.
+                  2. Desliza y selecciona <strong className="text-[#141E19]">"Agregar a Inicio"</strong>.
                 </p>
-                <p className="text-emerald-700 bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
-                  La app quedará disponible en tu pantalla de inicio como una aplicación nativa para portería sin conexión.
+                <p className="text-[#0C5528] bg-emerald-50/70 p-3 rounded-xl border border-emerald-200/80">
+                  La aplicación quedará disponible en la pantalla de inicio para portería sin conexión.
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-4 w-full rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition"
+                className="mt-4 w-full rounded-lg bg-[#0C5528] py-2.5 text-xs font-semibold text-white hover:bg-[#08381B] transition-ui cursor-pointer"
               >
                 Entendido
               </button>
@@ -78,19 +80,19 @@ export const PWAInstallButton: React.FC = () => {
     );
   }
 
-  // Fallback button for devices/browsers where prompt is available
   return (
     <button
+      type="button"
       onClick={() => {
         setNotification(
           'Para instalar la aplicación, usa la opción del navegador "Instalar aplicación" o "Agregar a pantalla de inicio".',
           'info'
         );
       }}
-      className="hidden sm:flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white px-3 py-1.5 text-xs font-bold transition cursor-pointer"
-      title="Instalar App de Portería"
+      className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-[#F1F3F0] border border-[#E2E6E2] text-[#141E19] px-3 py-1.5 text-xs font-semibold transition-ui cursor-pointer whitespace-nowrap shrink-0"
+      title="Instalar aplicación de escritorio o móvil"
     >
-      <Download className="w-3.5 h-3.5 text-amber-300" />
+      <Download className="w-3.5 h-3.5 text-[#0C5528]" />
       <span>Instalar PWA</span>
     </button>
   );

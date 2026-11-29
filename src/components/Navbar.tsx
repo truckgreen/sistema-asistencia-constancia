@@ -1,15 +1,13 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { PWAInstallButton } from './PWAInstallButton';
 import { INSTITUTION_CONFIG } from '../config/systemConfig';
+import { getRoleDisplayLabel } from '../utils/formatters';
 import {
   GraduationCap,
   Gauge,
-  CalendarDays,
   Clock,
   CalendarPlus,
   Users,
-  ClipboardCheck,
   CheckCircle2,
   Inbox,
   FileHeart,
@@ -18,270 +16,288 @@ import {
   UserCheck,
   CalendarRange,
   LogOut,
-  ChevronDown,
-  QrCode
+  QrCode,
+  X,
 } from 'lucide-react';
 
 interface NavbarProps {
   currentView: string;
+  currentTipoRegistro?: string;
   onNavigate: (view: string, params?: any) => void;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
+interface NavGroup {
+  label: string;
+  items: {
+    id: string;
+    label: string;
+    view: string;
+    params?: any;
+    icon: React.FC<{ className?: string }>;
+    match: () => boolean;
+  }[];
+}
+
+export const Navbar: React.FC<NavbarProps> = ({
+  currentView,
+  currentTipoRegistro,
+  onNavigate,
+  mobileOpen,
+  onCloseMobile,
+}) => {
   const { currentUser, logout } = useApp();
-  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [logoError, setLogoError] = useState(false);
 
   const isDirectivo = currentUser?.rol === 'directivo';
 
-  const toggleDropdown = (name: string) => {
-    setOpenDropdown(prev => (prev === name ? null : name));
-  };
-
   const handleNav = (view: string, params?: any) => {
     onNavigate(view, params);
-    setOpenDropdown(null);
+    onCloseMobile();
   };
 
-  return (
-    <header className="sticky top-0 z-40 bg-[#0C5528]/95 backdrop-blur-md border-b border-white/15 text-white shadow-lg">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          
-          {/* Logo & Institution Name */}
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => handleNav(isDirectivo ? 'director' : 'personal')}
-              className="flex items-center gap-2.5 text-left group transition cursor-pointer"
-            >
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
-                <GraduationCap className="w-6 h-6 text-[#072e19]" />
-              </div>
-              <div>
-                <span className="font-extrabold text-lg tracking-tight block leading-tight text-white group-hover:text-amber-300 transition-colors">
-                  {INSTITUTION_CONFIG.shortName}
-                </span>
-                <span className="text-xs text-emerald-200/90 font-medium block">
-                  {INSTITUTION_CONFIG.subName}
-                </span>
-              </div>
-            </button>
-          </div>
+  const navGroups: NavGroup[] = isDirectivo
+    ? [
+        {
+          label: 'Principal',
+          items: [
+            {
+              id: 'director',
+              label: 'Resumen',
+              view: 'director',
+              icon: Gauge,
+              match: () => currentView === 'director',
+            },
+            {
+              id: 'qr_station',
+              label: 'Estación QR',
+              view: 'qr_station',
+              icon: QrCode,
+              match: () => currentView === 'qr_station',
+            },
+          ],
+        },
+        {
+          label: 'Organización',
+          items: [
+            {
+              id: 'usuarios',
+              label: 'Personal y nómina',
+              view: 'usuarios',
+              icon: Users,
+              match: () => currentView === 'usuarios',
+            },
+            {
+              id: 'horarios',
+              label: 'Horarios y cátedras',
+              view: 'horarios',
+              icon: Clock,
+              match: () => currentView === 'horarios',
+            },
+            {
+              id: 'planificacion',
+              label: 'Planificación',
+              view: 'planificacion',
+              icon: CalendarPlus,
+              match: () => currentView === 'planificacion',
+            },
+          ],
+        },
+        {
+          label: 'Control y Auditoría',
+          items: [
+            {
+              id: 'reporte-asistencias',
+              label: 'Asistencias',
+              view: 'reporte',
+              params: { tipo_registro: 'asistencias' },
+              icon: CheckCircle2,
+              match: () => currentView === 'reporte' && currentTipoRegistro === 'asistencias',
+            },
+            {
+              id: 'solicitudes',
+              label: 'Solicitudes y permisos',
+              view: 'solicitudes',
+              icon: Inbox,
+              match: () => currentView === 'solicitudes',
+            },
+            {
+              id: 'reporte-inasistencias',
+              label: 'Inasistencias',
+              view: 'reporte',
+              params: { tipo_registro: 'inasistencias' },
+              icon: FileHeart,
+              match: () => currentView === 'reporte' && currentTipoRegistro === 'inasistencias',
+            },
+            {
+              id: 'reporte-todos',
+              label: 'Libro completo',
+              view: 'reporte',
+              params: { tipo_registro: 'todos' },
+              icon: FileSpreadsheet,
+              match: () =>
+                currentView === 'reporte' &&
+                (!currentTipoRegistro || currentTipoRegistro === 'todos'),
+            },
+          ],
+        },
+        {
+          label: 'Sistema',
+          items: [
+            {
+              id: 'configuracion',
+              label: 'Parámetros',
+              view: 'configuracion',
+              icon: Settings,
+              match: () => currentView === 'configuracion',
+            },
+          ],
+        },
+      ]
+    : [
+        {
+          label: 'Mi Portal',
+          items: [
+            {
+              id: 'personal',
+              label: 'Mi asistencia',
+              view: 'personal',
+              icon: UserCheck,
+              match: () => currentView === 'personal',
+            },
+            {
+              id: 'personal_horario',
+              label: 'Mis clases y horario',
+              view: 'personal_horario',
+              icon: CalendarRange,
+              match: () => currentView === 'personal_horario',
+            },
+          ],
+        },
+      ];
 
-          {/* Navigation Links for Directivo or Personal */}
-          <nav className="hidden lg:flex items-center gap-1">
-            {isDirectivo ? (
-              <>
-                <button
-                  onClick={() => handleNav('director')}
-                  className={`px-3 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer ${
-                    currentView === 'director'
-                      ? 'bg-amber-400/20 text-amber-300 font-bold'
-                      : 'text-white/90 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  <Gauge className="w-4 h-4 text-amber-300" />
-                  Resumen
-                </button>
-
-                {/* Dropdown: Organización */}
-                <div className="relative">
-                  <button
-                    onClick={() => toggleDropdown('organizacion')}
-                    className={`px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 transition cursor-pointer ${
-                      ['horarios', 'planificacion', 'usuarios'].includes(currentView)
-                        ? 'bg-white/15 text-white font-semibold'
-                        : 'text-white/90 hover:bg-white/10'
-                    }`}
-                  >
-                    <CalendarDays className="w-4 h-4 text-emerald-300" />
-                    Organización
-                    <ChevronDown className="w-3.5 h-3.5 opacity-70" />
-                  </button>
-
-                  {openDropdown === 'organizacion' && (
-                    <div className="absolute left-0 mt-2 w-64 bg-white rounded-xl shadow-2xl py-2 border border-slate-100 text-slate-800 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-                      <button
-                        onClick={() => handleNav('horarios')}
-                        className="w-full text-left px-4 py-2.5 hover:bg-emerald-50 text-sm flex items-center gap-2.5 transition text-slate-700 hover:text-emerald-800 cursor-pointer"
-                      >
-                        <Clock className="w-4 h-4 text-emerald-600" />
-                        <div>
-                          <div className="font-semibold text-xs text-slate-800">Horarios por persona</div>
-                          <div className="text-[11px] text-slate-500">Jornadas, plantillas y materias</div>
-                        </div>
-                      </button>
-                      <button
-                        onClick={() => handleNav('planificacion')}
-                        className="w-full text-left px-4 py-2.5 hover:bg-emerald-50 text-sm flex items-center gap-2.5 transition text-slate-700 hover:text-emerald-800 cursor-pointer"
-                      >
-                        <CalendarPlus className="w-4 h-4 text-blue-600" />
-                        <div>
-                          <div className="font-semibold text-xs text-slate-800">Planificación</div>
-                          <div className="text-[11px] text-slate-500">Agendar cátedras y actividades</div>
-                        </div>
-                      </button>
-                      <button
-                        onClick={() => handleNav('usuarios')}
-                        className="w-full text-left px-4 py-2.5 hover:bg-emerald-50 text-sm flex items-center gap-2.5 transition text-slate-700 hover:text-emerald-800 cursor-pointer"
-                      >
-                        <Users className="w-4 h-4 text-indigo-600" />
-                        <div>
-                          <div className="font-semibold text-xs text-slate-800">Personal y departamentos</div>
-                          <div className="text-[11px] text-slate-500">Nómina, cargos y fichas</div>
-                        </div>
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Dropdown: Control */}
-                <div className="relative">
-                  <button
-                    onClick={() => toggleDropdown('control')}
-                    className={`px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 transition cursor-pointer ${
-                      ['reporte', 'solicitudes'].includes(currentView)
-                        ? 'bg-white/15 text-white font-semibold'
-                        : 'text-white/90 hover:bg-white/10'
-                    }`}
-                  >
-                    <ClipboardCheck className="w-4 h-4 text-emerald-300" />
-                    Control
-                    <ChevronDown className="w-3.5 h-3.5 opacity-70" />
-                  </button>
-
-                  {openDropdown === 'control' && (
-                    <div className="absolute left-0 mt-2 w-64 bg-white rounded-xl shadow-2xl py-2 border border-slate-100 text-slate-800 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-                      <button
-                        onClick={() => handleNav('reporte', { tipo_registro: 'asistencias' })}
-                        className="w-full text-left px-4 py-2.5 hover:bg-emerald-50 text-sm flex items-center gap-2.5 transition text-slate-700 hover:text-emerald-800 cursor-pointer"
-                      >
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        <div>
-                          <div className="font-semibold text-xs text-slate-800">Asistencias</div>
-                          <div className="text-[11px] text-slate-500">Marcaciones diarias y retrasos</div>
-                        </div>
-                      </button>
-                      <button
-                        onClick={() => handleNav('solicitudes')}
-                        className="w-full text-left px-4 py-2.5 hover:bg-emerald-50 text-sm flex items-center gap-2.5 transition text-slate-700 hover:text-emerald-800 cursor-pointer"
-                      >
-                        <Inbox className="w-4 h-4 text-amber-600" />
-                        <div>
-                          <div className="font-semibold text-xs text-slate-800">Justificaciones y permisos</div>
-                          <div className="text-[11px] text-slate-500">Revisión y aprobación de solicitudes</div>
-                        </div>
-                      </button>
-                      <button
-                        onClick={() => handleNav('reporte', { tipo_registro: 'inasistencias' })}
-                        className="w-full text-left px-4 py-2.5 hover:bg-emerald-50 text-sm flex items-center gap-2.5 transition text-slate-700 hover:text-emerald-800 cursor-pointer"
-                      >
-                        <FileHeart className="w-4 h-4 text-amber-500" />
-                        <div>
-                          <div className="font-semibold text-xs text-slate-800">Libro de inasistencias</div>
-                          <div className="text-[11px] text-slate-500">Histórico de ausencias reportadas</div>
-                        </div>
-                      </button>
-                      <button
-                        onClick={() => handleNav('reporte', { tipo_registro: 'todos' })}
-                        className="w-full text-left px-4 py-2.5 hover:bg-emerald-50 text-sm flex items-center gap-2.5 transition text-slate-700 hover:text-emerald-800 cursor-pointer"
-                      >
-                        <FileSpreadsheet className="w-4 h-4 text-blue-600" />
-                        <div>
-                          <div className="font-semibold text-xs text-slate-800">Libro completo</div>
-                          <div className="text-[11px] text-slate-500">Auditoría global consolidada</div>
-                        </div>
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* QR Station Shortcut */}
-                <button
-                  onClick={() => handleNav('qr_station')}
-                  className={`px-3 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer ${
-                    currentView === 'qr_station'
-                      ? 'bg-amber-400/20 text-amber-300 font-bold'
-                      : 'text-white/90 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  <QrCode className="w-4 h-4 text-amber-300" />
-                  Estación QR
-                </button>
-
-                {/* Parámetros */}
-                <button
-                  onClick={() => handleNav('configuracion')}
-                  className={`px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 transition cursor-pointer ${
-                    currentView === 'configuracion'
-                      ? 'bg-white/15 text-white font-semibold'
-                      : 'text-white/90 hover:bg-white/10'
-                  }`}
-                >
-                  <Settings className="w-4 h-4 text-emerald-300" />
-                  Parámetros
-                </button>
-              </>
+  const railContent = (
+    <div className="flex flex-col h-full bg-[#0A361C] text-white select-none">
+      {/* Brand Block */}
+      <div className="h-16 px-5 flex items-center justify-between border-b border-white/10 shrink-0">
+        <button
+          type="button"
+          onClick={() => handleNav(isDirectivo ? 'director' : 'personal')}
+          className="flex items-center gap-3 text-left cursor-pointer group min-w-0"
+        >
+          <div className="w-9 h-9 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
+            {!logoError ? (
+              <img
+                src="/img/logo.png"
+                alt={`Escudo ${INSTITUTION_CONFIG.shortName}`}
+                referrerPolicy="no-referrer"
+                onError={() => setLogoError(true)}
+                className="w-7 h-7 object-contain"
+              />
             ) : (
-              <>
-                <button
-                  onClick={() => handleNav('personal')}
-                  className={`px-3.5 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition cursor-pointer ${
-                    currentView === 'personal'
-                      ? 'bg-amber-400/20 text-amber-300 font-bold'
-                      : 'text-white/90 hover:bg-white/10'
-                  }`}
-                >
-                  <UserCheck className="w-4 h-4 text-amber-300" />
-                  Mi asistencia
-                </button>
-                <button
-                  onClick={() => handleNav('personal_horario')}
-                  className={`px-3.5 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition cursor-pointer ${
-                    currentView === 'personal_horario'
-                      ? 'bg-amber-400/20 text-amber-300 font-bold'
-                      : 'text-white/90 hover:bg-white/10'
-                  }`}
-                >
-                  <CalendarRange className="w-4 h-4 text-emerald-300" />
-                  Mis clases y horario
-                </button>
-              </>
+              <GraduationCap className="w-5 h-5 text-amber-300" />
             )}
-          </nav>
+          </div>
+          <div className="min-w-0">
+            <span className="font-serif-editorial font-bold text-base tracking-tight text-white block leading-tight truncate group-hover:text-amber-300 transition-ui">
+              {INSTITUTION_CONFIG.shortName}
+            </span>
+            <span className="text-[11px] text-emerald-200/75 block truncate">
+              U.E. La Constancia
+            </span>
+          </div>
+        </button>
 
-          {/* Right section: PWA install & User profile + Logout */}
-          <div className="flex items-center gap-3">
-            <PWAInstallButton />
+        <button
+          type="button"
+          onClick={onCloseMobile}
+          aria-label="Cerrar menú lateral"
+          className="lg:hidden p-1.5 rounded-lg text-emerald-100/80 hover:text-white hover:bg-white/10 cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
-            <div className="flex items-center gap-2.5 bg-white/10 px-3 py-1.5 rounded-xl border border-white/15">
-              <div className="hidden sm:block text-right">
-                <div className="text-xs font-bold leading-tight text-white whitespace-nowrap">
-                  {currentUser?.nombre} {currentUser?.apellido}
-                </div>
-                <div className="text-[10px] text-emerald-200 font-medium whitespace-nowrap">
-                  {currentUser?.rol === 'directivo'
-                    ? 'Dirección'
-                    : currentUser?.rol === 'personal'
-                    ? 'Profesor'
-                    : currentUser?.rol === 'administrativo'
-                    ? 'Administrativo'
-                    : 'Obrero'}
-                  {currentUser?.departamento ? ` · ${currentUser.departamento}` : ''}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={logout}
-                title="Cerrar sesión"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-red-500/80 text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">Salir</span>
-              </button>
+      {/* Navigation Links */}
+      <nav aria-label="Navegación principal" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        {navGroups.map(group => (
+          <div key={group.label} className="space-y-1">
+            <div className="px-3 pb-1 text-[11px] font-semibold text-emerald-200/55">
+              {group.label}
             </div>
+            {group.items.map(item => {
+              const Icon = item.icon;
+              const active = item.match();
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleNav(item.view, item.params)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-ui cursor-pointer whitespace-nowrap shrink-0 text-left ${
+                    active
+                      ? 'bg-white/15 text-white font-semibold shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]'
+                      : 'text-emerald-100/80 hover:text-white hover:bg-white/8 hover:translate-x-0.5 font-medium'
+                  }`}
+                >
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      active ? 'text-amber-300' : 'text-emerald-200/70'
+                    }`}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+
+      {/* Account Footer */}
+      <div className="p-3 border-t border-white/10 shrink-0 space-y-2">
+        <div className="px-2.5 py-2 rounded-lg bg-white/6 border border-white/10">
+          <div className="text-xs font-semibold text-white truncate">
+            {currentUser?.nombre} {currentUser?.apellido}
+          </div>
+          <div className="text-[11px] text-emerald-200/75 truncate mt-0.5">
+            {getRoleDisplayLabel(currentUser?.rol || 'personal')}
+            {currentUser?.departamento ? ` · ${currentUser.departamento}` : ''}
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={logout}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-emerald-100 hover:text-white bg-white/8 hover:bg-red-600/80 transition-ui cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Cerrar sesión</span>
+        </button>
       </div>
-    </header>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop Persistent Sidebar */}
+      <aside className="hidden lg:block w-64 shrink-0 border-r border-[#082A16] no-print sticky top-0 h-screen">
+        {railContent}
+      </aside>
+
+      {/* Mobile Drawer Overlay */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex no-print">
+          <div
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[1px] animate-backdrop-fade"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <aside className="relative w-72 max-w-[82vw] h-full shadow-2xl z-10 animate-drawer-in">
+            {railContent}
+          </aside>
+        </div>
+      )}
+    </>
   );
 };

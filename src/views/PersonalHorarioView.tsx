@@ -1,13 +1,7 @@
 import React, { useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import {
-  CalendarRange,
-  GraduationCap,
-  Clock,
-  BookOpen,
-  Layers,
-  MapPin
-} from 'lucide-react';
+import { formatDateDMY } from '../utils/formatters';
+import { GraduationCap, Clock, BookOpen, Layers, MapPin } from 'lucide-react';
 
 export const PersonalHorarioView: React.FC = () => {
   const { currentUser, assignments, templates, classes } = useApp();
@@ -16,12 +10,10 @@ export const PersonalHorarioView: React.FC = () => {
 
   const dayNames = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
-  // User's active assigned templates
   const userAssignments = useMemo(() => {
     return assignments.filter(a => a.usuario_id === userId);
   }, [assignments, userId]);
 
-  // User's classes grouped by course
   const classesByCourse = useMemo(() => {
     const userClasses = classes.filter(c => c.usuario_id === userId);
     const groups: { [curso: string]: typeof userClasses } = {};
@@ -32,7 +24,6 @@ export const PersonalHorarioView: React.FC = () => {
       groups[course].push(c);
     });
 
-    // sort classes inside each course by day and hour
     Object.keys(groups).forEach(course => {
       groups[course].sort((a, b) => {
         if (a.dia_semana !== b.dia_semana) return a.dia_semana - b.dia_semana;
@@ -47,22 +38,20 @@ export const PersonalHorarioView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Title */}
-      <div className="pb-2 border-b border-slate-200">
-        <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight flex items-center gap-2">
-          <CalendarRange className="w-6 h-6 text-[#0C5528]" />
+      <div className="pb-4 border-b border-[#E2E6E2]">
+        <h1 className="text-2xl font-bold text-[#141E19] tracking-tight">
           Mis Clases y Horario Escolar
         </h1>
-        <p className="text-xs text-slate-500 font-medium">
+        <p className="text-sm text-[#5A6760] mt-1">
           Prof. {user?.nombre} {user?.apellido} · {user?.departamento || 'Docente'}
         </p>
       </div>
 
-      {/* Section 1: Assigned Plantillas */}
-      <div className="space-y-4">
-        <h2 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-          <Layers className="w-4 h-4 text-emerald-700" />
-          Plantilla de Jornada Asignada
+      {/* Section 1: Plantilla de Jornada */}
+      <section className="space-y-3">
+        <h2 className="text-sm font-bold text-[#141E19] flex items-center gap-2">
+          <Layers className="w-4 h-4 text-[#0C5528]" />
+          <span>Plantilla de jornada asignada</span>
         </h2>
 
         {userAssignments.length > 0 ? (
@@ -71,36 +60,39 @@ export const PersonalHorarioView: React.FC = () => {
             if (!template) return null;
 
             return (
-              <div key={asig.id} className="bg-white rounded-3xl border border-slate-100 shadow-sm p-6 space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div key={asig.id} className="surface-panel overflow-hidden">
+                <div className="px-5 py-4 border-b border-[#E2E6E2] flex items-center justify-between">
                   <div>
-                    <h3 className="font-extrabold text-sm text-slate-800">{template.nombre}</h3>
-                    <p className="text-xs text-slate-400">
-                      Vigente desde {asig.fecha_inicio} {asig.fecha_fin ? `hasta ${asig.fecha_fin}` : '(Indefinido)'}
+                    <h3 className="font-bold text-sm text-[#141E19]">{template.nombre}</h3>
+                    <p className="text-xs text-[#5A6760] font-mono-tabular mt-0.5">
+                      Vigente desde {formatDateDMY(asig.fecha_inicio)}{' '}
+                      {asig.fecha_fin ? `hasta ${formatDateDMY(asig.fecha_fin)}` : '(Indefinido)'}
                     </p>
                   </div>
-                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                    Oficial
-                  </span>
+                  <span className="text-xs font-semibold text-[#0C5528]">Oficial</span>
                 </div>
 
                 <div className="overflow-x-auto text-xs">
                   <table className="w-full text-left">
                     <thead>
-                      <tr className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px]">
-                        <th className="py-2 px-3">Día</th>
-                        <th className="py-2 px-3">Hora Entrada</th>
-                        <th className="py-2 px-3">Hora Salida</th>
+                      <tr className="bg-[#F6F7F5] text-[#5A6760] font-semibold border-b border-[#E2E6E2] text-[11px]">
+                        <th className="py-2.5 px-4">Día</th>
+                        <th className="py-2.5 px-4">Hora entrada</th>
+                        <th className="py-2.5 px-4">Hora salida</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[#E2E6E2]">
                       {template.detalles.map(d => (
-                        <tr key={d.dia_semana} className="hover:bg-slate-50">
-                          <td className="py-2 px-3 font-semibold text-slate-800">
+                        <tr key={d.dia_semana} className="hover:bg-[#F6F7F5]/60">
+                          <td className="py-2.5 px-4 font-medium text-[#141E19]">
                             {dayNames[d.dia_semana]}
                           </td>
-                          <td className="py-2 px-3 font-mono text-slate-600">{d.hora_entrada}</td>
-                          <td className="py-2 px-3 font-mono text-slate-600">{d.hora_salida}</td>
+                          <td className="py-2.5 px-4 font-mono-tabular text-[#5A6760]">
+                            {d.hora_entrada}
+                          </td>
+                          <td className="py-2.5 px-4 font-mono-tabular text-[#5A6760]">
+                            {d.hora_salida}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -110,28 +102,32 @@ export const PersonalHorarioView: React.FC = () => {
             );
           })
         ) : (
-          <div className="p-4 bg-emerald-50/80 border border-emerald-200 rounded-2xl text-xs text-emerald-900 flex items-center gap-2">
-            <Clock className="w-4 h-4 text-emerald-700 shrink-0" />
+          <div className="surface-panel p-4 text-xs text-[#141E19] flex items-center gap-2.5">
+            <Clock className="w-4 h-4 text-[#0C5528] shrink-0" />
             <span>
-              Su jornada activa configurada corresponde a: <strong>{user?.hora_entrada || '07:00'} - {user?.hora_salida || '13:00'}</strong> (Lunes a Viernes).
+              Su jornada configurada corresponde a{' '}
+              <strong className="font-mono-tabular">
+                {user?.hora_entrada || '07:00'} – {user?.hora_salida || '13:00'}
+              </strong>{' '}
+              (Lunes a Viernes).
             </span>
           </div>
         )}
-      </div>
+      </section>
 
       {/* Section 2: Mis Horarios Por Grado */}
-      <div className="space-y-4 pt-2">
+      <section className="space-y-4 pt-2">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-emerald-700" />
-              Mis Horarios por Grado y Cátedra
+            <h2 className="text-sm font-bold text-[#141E19] flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-[#0C5528]" />
+              <span>Horarios por grado y cátedra</span>
             </h2>
-            <p className="text-xs text-slate-400">
-              Cada curso aparece separado para facilitar la consulta pedagógica
+            <p className="text-xs text-[#5A6760] mt-0.5">
+              Detalle semanal agrupado por curso asignado
             </p>
           </div>
-          <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-full border border-emerald-200">
+          <span className="text-xs font-mono-tabular text-[#5A6760]">
             {courseNames.length} grado(s)
           </span>
         </div>
@@ -140,48 +136,49 @@ export const PersonalHorarioView: React.FC = () => {
           courseNames.map(course => {
             const courseClasses = classesByCourse[course];
             return (
-              <div key={course} className="bg-white rounded-3xl border border-slate-100 shadow-sm p-6 space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <h3 className="font-extrabold text-sm text-slate-800 flex items-center gap-2">
-                    <GraduationCap className="w-4 h-4 text-amber-500" />
-                    {course}
+              <div key={course} className="surface-panel overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-[#E2E6E2] flex items-center justify-between bg-[#F6F7F5]/60">
+                  <h3 className="font-bold text-sm text-[#141E19] flex items-center gap-2">
+                    <GraduationCap className="w-4 h-4 text-[#DF5C12]" />
+                    <span>{course}</span>
                   </h3>
-                  <span className="text-xs text-slate-400 font-medium">
-                    {courseClasses.length} clase(s) programada(s)
+                  <span className="text-xs font-mono-tabular text-[#5A6760]">
+                    {courseClasses.length} clase(s)
                   </span>
                 </div>
 
                 <div className="overflow-x-auto text-xs">
                   <table className="w-full text-left">
                     <thead>
-                      <tr className="bg-slate-50 text-slate-400 font-bold uppercase text-[10px] border-b border-slate-100">
-                        <th className="py-2.5 px-3">Día</th>
-                        <th className="py-2.5 px-3">Materia / Asignación</th>
-                        <th className="py-2.5 px-3">Horario</th>
-                        <th className="py-2.5 px-3">Aula</th>
+                      <tr className="bg-[#F6F7F5] text-[#5A6760] font-semibold border-b border-[#E2E6E2] text-[11px]">
+                        <th className="py-2.5 px-4">Día</th>
+                        <th className="py-2.5 px-4">Materia / asignación</th>
+                        <th className="py-2.5 px-4">Horario</th>
+                        <th className="py-2.5 px-4">Aula</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[#E2E6E2]">
                       {courseClasses.map((item, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50">
-                          <td className="py-3 px-3 font-semibold text-slate-700">
+                        <tr key={idx} className="hover:bg-[#F6F7F5]/60">
+                          <td className="py-3 px-4 font-medium text-[#141E19]">
                             {dayNames[item.dia_semana]}
                           </td>
-                          <td className="py-3 px-3">
-                            <span className="font-bold text-slate-900">{item.nombre}</span>
+                          <td className="py-3 px-4">
+                            <span className="font-semibold text-[#141E19]">{item.nombre}</span>
                             {item.tipo === 'receso' && (
-                              <span className="ml-2 text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-bold border border-amber-200">
-                                Receso
+                              <span className="ml-2 text-[11px] font-semibold text-amber-700">
+                                · Receso
                               </span>
                             )}
                           </td>
-                          <td className="py-3 px-3 font-mono text-slate-600 whitespace-nowrap">
-                            {item.hora_inicio} - {item.hora_fin}
+                          <td className="py-3 px-4 font-mono-tabular text-[#5A6760] whitespace-nowrap">
+                            {item.hora_inicio} – {item.hora_fin}
                           </td>
-                          <td className="py-3 px-3 text-slate-500">
+                          <td className="py-3 px-4 text-[#5A6760]">
                             {item.aula ? (
-                              <span className="flex items-center gap-1">
-                                <MapPin className="w-3 h-3 text-slate-400" /> {item.aula}
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3.5 h-3.5 text-[#88948D]" />
+                                <span>{item.aula}</span>
                               </span>
                             ) : (
                               'Sin aula asignada'
@@ -196,11 +193,11 @@ export const PersonalHorarioView: React.FC = () => {
             );
           })
         ) : (
-          <div className="p-8 bg-white rounded-3xl border border-dashed border-slate-300 text-center text-xs text-slate-400">
+          <div className="surface-panel p-8 border-dashed text-center text-xs text-[#5A6760]">
             Todavía no tienes clases asignadas por grado.
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 };

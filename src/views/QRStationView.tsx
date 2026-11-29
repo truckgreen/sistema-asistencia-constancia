@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { StatusTag } from '../components/StatusTag';
+import { getAttendanceStatusPresentation, getRoleDisplayLabel } from '../utils/formatters';
 import {
   QrCode,
   ArrowLeft,
@@ -21,8 +23,7 @@ import {
   IdCard,
   X,
   Volume2,
-  Sparkles,
-  AlertCircle
+  AlertCircle,
 } from 'lucide-react';
 import {
   generateQRCodeUrl,
@@ -31,7 +32,7 @@ import {
   parseScannedQR,
   scanQRFromVideo,
   scanQRFromFile,
-  playScanSuccessSound
+  playScanSuccessSound,
 } from '../utils/qrHelper';
 import { INSTITUTION_CONFIG } from '../config/systemConfig';
 
@@ -53,13 +54,13 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
   const { users, currentUser, registrarAsistencia } = useApp();
   const realIsOnline = useOnlineStatus();
 
-  // Simulated offline toggle
   const [forceSimulatedOffline, setForceSimulatedOffline] = useState(false);
   const effectiveOnline = realIsOnline && !forceSimulatedOffline;
 
-  // Station and QR state
   const [stationQRUrl, setStationQRUrl] = useState<string>('');
-  const [selectedUserToScan, setSelectedUserToScan] = useState<number>(currentUser?.id || users[0]?.id || 1);
+  const [selectedUserToScan, setSelectedUserToScan] = useState<number>(
+    currentUser?.id || users[0]?.id || 1
+  );
   const [scanResult, setScanResult] = useState<{
     ok: boolean;
     message: string;
@@ -70,18 +71,14 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
   } | null>(null);
   const [currentTime, setCurrentTime] = useState<string>('');
 
-  // Camera Scanner State
   const [isCameraActive, setIsCameraActive] = useState<boolean>(false);
   const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>('environment');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isScanningCooldown, setIsScanningCooldown] = useState<boolean>(false);
-  const [lastScannedPayload, setLastScannedPayload] = useState<string>('');
 
-  // Staff Cards Modal
   const [showStaffCardsModal, setShowStaffCardsModal] = useState<boolean>(false);
   const [staffQRCodes, setStaffQRCodes] = useState<Record<number, string>>({});
 
-  // Refs for video & canvas
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -89,7 +86,6 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cooldownRef = useRef<boolean>(false);
 
-  // Offline queue state
   const [offlineQueue, setOfflineQueue] = useState<OfflineScanRecord[]>(() => {
     try {
       const saved = localStorage.getItem(OFFLINE_QUEUE_KEY);
@@ -103,14 +99,12 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
     localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(offlineQueue));
   }, [offlineQueue]);
 
-  // Generate Station Institutional QR Code
   useEffect(() => {
     generateQRCodeUrl(getStationQRPayload()).then(url => {
       setStationQRUrl(url);
     });
   }, []);
 
-  // Generate QR codes for all staff for modal view
   useEffect(() => {
     async function loadAllCards() {
       const map: Record<number, string> = {};
@@ -124,12 +118,11 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
     loadAllCards();
   }, [users]);
 
-  // Official live clock
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
       setCurrentTime(
-        now.toLocaleTimeString([], {
+        now.toLocaleTimeString('es-VE', {
           hour: '2-digit',
           minute: '2-digit',
           second: '2-digit',
@@ -142,51 +135,44 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
     return () => clearInterval(timer);
   }, []);
 
-  // Process a detected QR code string
   const handleProcessScannedCode = (decodedText: string) => {
     if (isScanningCooldown) return;
-    setLastScannedPayload(decodedText);
 
     const parsed = parseScannedQR(decodedText, users);
-
     let targetUserId: number;
 
     if (parsed.type === 'user' && parsed.userId) {
       targetUserId = parsed.userId;
     } else if (parsed.type === 'station') {
-      // Scanned the station QR code: attribute to selected user or current user
       targetUserId = selectedUserToScan || currentUser?.id || users[0]?.id || 1;
     } else {
-      // Attempt to find user by string inside
       const match = users.find(
         u =>
           decodedText.includes(String(u.id)) ||
           decodedText.toLowerCase().includes(u.correo.toLowerCase()) ||
           decodedText.toLowerCase().includes(u.nombre.toLowerCase())
       );
-      if (match) {
-        targetUserId = match.id;
-      } else {
-        targetUserId = selectedUserToScan || 1;
-      }
+      targetUserId = match ? match.id : selectedUserToScan || 1;
     }
 
     const targetUser = users.find(u => u.id === targetUserId);
     if (!targetUser) {
       setScanResult({
         ok: false,
-        message: `Código QR escaneado no coincide con ningún funcionario registrado: "${decodedText.slice(0, 30)}..."`,
+        message: `El código QR escaneado no coincide con ningún funcionario registrado.`,
       });
       return;
     }
 
-    // Play pleasant audio chime
     playScanSuccessSound();
 
     if (!effectiveOnline) {
-      // Offline mode
       const now = new Date();
-      const hora_str = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+      const hora_str = now.toLocaleTimeString('es-VE', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
       const record: OfflineScanRecord = {
         id: Date.now(),
         usuario_id: targetUserId,
@@ -198,13 +184,12 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
       setOfflineQueue(prev => [record, ...prev]);
       setScanResult({
         ok: true,
-        message: `[MODO OFFLINE] Marcación de ${targetUser.nombre} ${targetUser.apellido} guardada localmente en portería.`,
+        message: `Marcación de ${targetUser.nombre} ${targetUser.apellido} guardada localmente en portería.`,
         estado: 'Guardado Offline',
         hora: hora_str,
         usuario: targetUser,
       });
     } else {
-      // Online mode: register in attendance book
       const res = registrarAsistencia(targetUserId, true);
       setScanResult({
         ...res,
@@ -212,7 +197,6 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
       });
     }
 
-    // Set cooldown to prevent immediate repeated scanning
     cooldownRef.current = true;
     setIsScanningCooldown(true);
     setTimeout(() => {
@@ -221,21 +205,18 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
     }, 2800);
   };
 
-  // Start Camera
   const startCamera = async () => {
     setCameraError(null);
     try {
       stopCamera();
-      const constraints: MediaStreamConstraints = {
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: cameraFacing,
           width: { ideal: 640 },
           height: { ideal: 480 },
         },
         audio: false,
-      };
-
-      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      });
       streamRef.current = stream;
 
       if (videoRef.current) {
@@ -249,7 +230,8 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
       console.error('Error opening camera:', err);
       let errorText = 'No se pudo acceder a la cámara.';
       if (err.name === 'NotAllowedError') {
-        errorText = 'Permiso denegado para usar la cámara. Puede habilitarlo en la configuración del navegador o usar el escáner alternativo.';
+        errorText =
+          'Permiso denegado para usar la cámara. Habilítalo en el navegador o sube una foto QR.';
       } else if (err.name === 'NotFoundError') {
         errorText = 'No se encontró ningún dispositivo de cámara en este equipo.';
       } else if (err.name === 'NotReadableError') {
@@ -260,7 +242,6 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
     }
   };
 
-  // Stop Camera
   const stopCamera = () => {
     if (animFrameRef.current) {
       cancelAnimationFrame(animFrameRef.current);
@@ -276,25 +257,20 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
     setIsCameraActive(false);
   };
 
-  // Continuous Frame Scanning Loop
   const startScanningLoop = () => {
     const scanFrame = () => {
       if (!streamRef.current || !videoRef.current) return;
-
       if (videoRef.current && canvasRef.current && !cooldownRef.current) {
         const decoded = scanQRFromVideo(videoRef.current, canvasRef.current);
         if (decoded) {
           handleProcessScannedCode(decoded);
         }
       }
-
       animFrameRef.current = requestAnimationFrame(scanFrame);
     };
-
     animFrameRef.current = requestAnimationFrame(scanFrame);
   };
 
-  // Toggle Camera Facing
   const toggleCameraFacing = () => {
     const nextFacing = cameraFacing === 'environment' ? 'user' : 'environment';
     setCameraFacing(nextFacing);
@@ -303,7 +279,6 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
     }
   };
 
-  // Handle Image File Upload
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -330,22 +305,14 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
     }
   };
 
-  // Trigger file dialog
-  const triggerImagePicker = () => {
-    fileInputRef.current?.click();
-  };
-
-  // Clean up camera on unmount
   useEffect(() => {
     return () => {
       stopCamera();
     };
   }, []);
 
-  // Offline queue syncing
   const handleSyncQueue = () => {
     if (offlineQueue.length === 0) return;
-
     let syncCount = 0;
     offlineQueue.forEach(item => {
       registrarAsistencia(item.usuario_id, true);
@@ -355,7 +322,7 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
     setOfflineQueue([]);
     setScanResult({
       ok: true,
-      message: `¡Éxito! Se sincronizaron ${syncCount} marcación(es) acumuladas offline con el Libro Digital.`,
+      message: `Se sincronizaron ${syncCount} marcación(es) acumuladas con el Libro Digital.`,
       estado: 'Sincronizado',
     });
   };
@@ -386,8 +353,7 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
   };
 
   return (
-    <div className="max-w-3xl mx-auto py-4 space-y-6">
-      {/* Hidden helper canvas for QR frame extraction */}
+    <div className="space-y-6">
       <canvas ref={canvasRef} className="hidden" />
       <input
         type="file"
@@ -397,471 +363,429 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
         className="hidden"
       />
 
-      <div className="bg-white rounded-3xl shadow-xl border-t-4 border-t-[#0C5528] border-x border-b border-slate-100 p-6 sm:p-8 text-center relative overflow-hidden">
-        {/* Top Header */}
-        <div className="pb-4 border-b border-slate-100 mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-[#0C5528] flex items-center justify-center mx-auto mb-3 shadow-inner">
-            <QrCode className="w-8 h-8" />
-          </div>
-          <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight">
-            Estación de Escaneo y Registro de Asistencia
+      {/* Station Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-[#E2E6E2]">
+        <div>
+          <h1 className="text-2xl font-bold text-[#141E19] tracking-tight">
+            Estación QR de Portería
           </h1>
-          <p className="text-xs text-slate-400 font-medium mt-1">
-            {INSTITUTION_CONFIG.name} · Control de Portería & Validación Automática
+          <p className="text-sm text-[#5A6760] mt-1">
+            {INSTITUTION_CONFIG.name} · Escaneo de carnets, marcación instantánea y respaldo sin conexión
           </p>
-
-          {/* Connection Mode Badges */}
-          <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
-            {effectiveOnline ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                <Wifi className="w-3.5 h-3.5 text-emerald-600" /> Red Institucional Online
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 animate-pulse">
-                <WifiOff className="w-3.5 h-3.5 text-amber-700" /> Modo Portería Offline Activo
-              </span>
-            )}
-
-            <button
-              onClick={() => setForceSimulatedOffline(!forceSimulatedOffline)}
-              className="px-2.5 py-1 text-[11px] rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 font-semibold transition cursor-pointer"
-            >
-              {forceSimulatedOffline ? 'Restablecer Conexión' : 'Simular Corte de Internet'}
-            </button>
-          </div>
         </div>
 
-        {/* Live Clock & Punctuality Indicator */}
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-900 text-amber-300 font-mono text-sm font-bold shadow-md mb-6">
-          <Clock className="w-4 h-4 text-emerald-400" />
-          <span>Hora Oficial: {currentTime || '07:30:00 AM'}</span>
-        </div>
-
-        {/* =========================================================================
-            SCANNER SECTION (LIVE CAMERA SCANNER + IMAGE SCANNER)
-           ========================================================================= */}
-        <div className="bg-slate-900 text-white rounded-3xl p-5 sm:p-6 mb-6 shadow-2xl relative overflow-hidden border border-slate-800">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2 text-left">
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                <ScanLine className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-white leading-tight">
-                  Escáner Óptico de Códigos QR
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  Detecta carnets del personal o el QR institucional en tiempo real
-                </p>
-              </div>
-            </div>
-
-            {/* Quick Actions */}
-            <div className="flex items-center gap-1.5">
-              {isCameraActive && (
-                <button
-                  type="button"
-                  onClick={toggleCameraFacing}
-                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition cursor-pointer"
-                  title="Cambiar entre cámara trasera y delantera"
-                >
-                  Voltear cámara
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={triggerImagePicker}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer border border-slate-700"
-                title="Subir foto o archivo con QR"
-              >
-                <UploadCloud className="w-3.5 h-3.5 text-amber-400" />
-                Subir foto QR
-              </button>
-            </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="px-3.5 py-2 rounded-lg bg-[#141E19] text-white font-mono-tabular text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap">
+            <Clock className="w-3.5 h-3.5 text-amber-300" />
+            <span>{currentTime || '07:30:00 AM'}</span>
           </div>
 
-          {/* Camera Viewport / Stream Container */}
-          <div className="relative w-full max-w-sm mx-auto h-64 sm:h-72 bg-slate-950 rounded-2xl overflow-hidden border-2 border-emerald-500/60 shadow-inner flex items-center justify-center">
-            {/* Live Video Feed */}
-            <video
-              ref={videoRef}
-              className={`w-full h-full object-cover ${isCameraActive ? 'block' : 'hidden'}`}
-              autoPlay
-              muted
-              playsInline
-            />
-
-            {/* Camera Inactive State View */}
-            {!isCameraActive && (
-              <div className="text-center p-6 space-y-3 z-10">
-                <div className="w-16 h-16 rounded-2xl bg-slate-800/80 border border-slate-700 text-emerald-400 flex items-center justify-center mx-auto shadow-inner">
-                  <Camera className="w-8 h-8" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-white">Cámara Lista para Escanear</h4>
-                  <p className="text-xs text-slate-400 max-w-xs mx-auto mt-1">
-                    Active la cámara de su laptop, tablet o teléfono para leer carnets de llegada al instante.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={startCamera}
-                  className="py-2.5 px-5 bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-bold rounded-xl text-xs shadow-lg shadow-emerald-900/40 transition cursor-pointer inline-flex items-center gap-2"
-                >
-                  <Camera className="w-4 h-4 text-emerald-200" />
-                  Activar Cámara de Portería
-                </button>
-              </div>
-            )}
-
-            {/* Scanning Overlay (Active when camera is running) */}
-            {isCameraActive && (
-              <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                {/* Dark Vignette Mask */}
-                <div className="absolute inset-0 bg-slate-950/40" />
-
-                {/* Target Scanning Window */}
-                <div className="relative w-48 h-48 sm:w-56 sm:h-56 border-2 border-emerald-400 rounded-2xl flex items-center justify-center overflow-hidden shadow-2xl">
-                  {/* Corner Markers */}
-                  <div className="absolute top-1 left-1 w-5 h-5 border-t-4 border-l-4 border-amber-400 rounded-tl" />
-                  <div className="absolute top-1 right-1 w-5 h-5 border-t-4 border-r-4 border-amber-400 rounded-tr" />
-                  <div className="absolute bottom-1 left-1 w-5 h-5 border-b-4 border-l-4 border-amber-400 rounded-bl" />
-                  <div className="absolute bottom-1 right-1 w-5 h-5 border-b-4 border-r-4 border-amber-400 rounded-br" />
-
-                  {/* Animated Scanning Laser */}
-                  <div className="w-full h-1 bg-gradient-to-r from-transparent via-emerald-400 to-transparent absolute top-1/2 -translate-y-1/2 animate-bounce shadow-md shadow-emerald-400" />
-
-                  {isScanningCooldown && (
-                    <div className="absolute inset-0 bg-emerald-950/80 backdrop-blur-xs flex flex-col items-center justify-center p-2 text-center">
-                      <CheckCircle2 className="w-8 h-8 text-emerald-400 mb-1" />
-                      <span className="text-xs font-bold text-white">¡QR Procesado!</span>
-                      <span className="text-[10px] text-emerald-300">Listo para el siguiente</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Stop camera button overlay */}
-            {isCameraActive && (
-              <button
-                type="button"
-                onClick={stopCamera}
-                className="absolute top-3 right-3 px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer backdrop-blur-xs"
-              >
-                <CameraOff className="w-3.5 h-3.5 text-red-400" />
-                Detener
-              </button>
-            )}
-          </div>
-
-          {/* Camera Error Message */}
-          {cameraError && (
-            <div className="mt-3 p-3 bg-red-950/60 border border-red-800 text-red-200 text-xs rounded-xl flex items-center gap-2 text-left">
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-              <span>{cameraError}</span>
-            </div>
-          )}
-
-          {/* Helper caption */}
-          <div className="mt-3 flex items-center justify-between text-[11px] text-slate-400">
-            <span className="flex items-center gap-1">
-              <Volume2 className="w-3 h-3 text-emerald-400" />
-              Emite sonido de confirmación al validar
-            </span>
-            <span>Compatible con teléfonos, tablets y webcams</span>
-          </div>
-        </div>
-
-        {/* =========================================================================
-            LIVE SCAN RESULT BANNER (PROMINENT CONFIRMATION)
-           ========================================================================= */}
-        {scanResult && (
-          <div
-            className={`p-4 rounded-2xl text-left border shadow-lg mb-6 transition-all animate-in fade-in slide-in-from-top-2 duration-200 ${
-              scanResult.ok
-                ? scanResult.estado === 'Tarde'
-                  ? 'bg-amber-50 border-amber-300 text-amber-950'
-                  : 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                : 'bg-red-50 border-red-300 text-red-950'
+          <button
+            type="button"
+            onClick={() => setForceSimulatedOffline(v => !v)}
+            className={`px-3 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap ${
+              effectiveOnline
+                ? 'bg-white border-[#E2E6E2] text-[#141E19] hover:bg-[#F1F3F0]'
+                : 'bg-amber-50 border-amber-300 text-amber-900'
             }`}
           >
-            <div className="flex items-start gap-3">
-              <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-sm ${
-                  scanResult.ok
-                    ? scanResult.estado === 'Tarde'
-                      ? 'bg-amber-200 text-amber-900'
-                      : 'bg-emerald-200 text-emerald-900'
-                    : 'bg-red-200 text-red-900'
-                }`}
-              >
-                {scanResult.ok ? (
-                  <CheckCircle2 className="w-6 h-6" />
-                ) : (
-                  <ShieldAlert className="w-6 h-6" />
-                )}
-              </div>
-
-              <div className="flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="font-extrabold text-sm text-slate-900">
-                    {scanResult.ok ? 'Marcación Validada Exitosamente' : 'Aviso de Marcación'}
-                  </h4>
-                  {scanResult.estado && (
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                        scanResult.estado === 'A tiempo'
-                          ? 'bg-emerald-200 text-emerald-900'
-                          : scanResult.estado === 'Tarde'
-                          ? 'bg-amber-200 text-amber-900'
-                          : 'bg-slate-200 text-slate-800'
-                      }`}
-                    >
-                      {scanResult.estado}
-                    </span>
-                  )}
-                </div>
-
-                <p className="text-xs text-slate-700 mt-0.5 font-medium">
-                  {scanResult.message}
-                </p>
-
-                {scanResult.usuario && (
-                  <div className="mt-2 pt-2 border-t border-black/10 flex flex-wrap items-center justify-between text-xs text-slate-600">
-                    <div>
-                      <strong>Funcionario:</strong> {scanResult.usuario.nombre}{' '}
-                      {scanResult.usuario.apellido} ({scanResult.usuario.rol})
-                    </div>
-                    <div>
-                      <strong>Hora oficial asentada:</strong> {scanResult.hora}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* =========================================================================
-            ONE-CLICK MANUAL TEST SCANNER & CARNET HUB
-           ========================================================================= */}
-        <div className="bg-slate-50 border border-slate-200 rounded-3xl p-5 mb-6 text-left space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wider">
-                <UserCheck className="w-4 h-4 text-[#0C5528]" />
-                Validación Rápida de Entrada por Funcionario
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                Seleccione cualquier miembro del personal para registrar su asistencia con 1 clic
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowStaffCardsModal(true)}
-              className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-xs shrink-0"
-            >
-              <IdCard className="w-3.5 h-3.5 text-[#DF5C12]" />
-              Ver Carnets con QR ({users.length})
-            </button>
-          </div>
-
-          {/* Quick Select and Register */}
-          <div className="flex flex-col sm:flex-row gap-2">
-            <select
-              value={selectedUserToScan}
-              onChange={e => setSelectedUserToScan(Number(e.target.value))}
-              className="text-xs p-2.5 bg-white border border-slate-200 rounded-xl flex-1 focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium"
-            >
-              {users.map(u => (
-                <option key={u.id} value={u.id}>
-                  {u.apellido}, {u.nombre} · {u.rol === 'personal' ? 'Docente' : u.rol} (
-                  {u.departamento || 'Institucional'})
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => {
-                const userObj = users.find(u => u.id === selectedUserToScan);
-                if (userObj) {
-                  const payload = getStaffQRPayload(
-                    userObj.id,
-                    `${userObj.nombre} ${userObj.apellido}`,
-                    userObj.rol
-                  );
-                  handleProcessScannedCode(payload);
-                }
-              }}
-              className="px-4 py-2.5 bg-[#0C5528] hover:bg-[#072e19] text-white font-bold text-xs rounded-xl shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 text-amber-300" />
-              Validar Llegada
-            </button>
-          </div>
-
-          {/* Quick Staff Badges for 1-click Test */}
-          <div className="pt-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-2">
-              Marcación instantánea con 1 toque:
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {users.map(u => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedUserToScan(u.id);
-                    const payload = getStaffQRPayload(
-                      u.id,
-                      `${u.nombre} ${u.apellido}`,
-                      u.rol
-                    );
-                    handleProcessScannedCode(payload);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-[11px] font-semibold text-slate-700 hover:text-emerald-900 transition cursor-pointer flex items-center gap-1 shadow-2xs"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  {u.nombre} {u.apellido}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* =========================================================================
-            INSTITUTIONAL QR CODE DISPLAY (FOR SCANNING VIA MOBILE PHONE)
-           ========================================================================= */}
-        <div className="p-6 bg-slate-50 border border-slate-200 rounded-3xl max-w-md mx-auto mb-6 text-center">
-          <span className="text-xs font-bold text-slate-700 block uppercase tracking-wider mb-1">
-            Código QR Institucional de Portería
-          </span>
-          <p className="text-[11px] text-slate-500 mb-4">
-            Los profesores y funcionarios pueden apuntar su teléfono a este código para registrar su llegada
-          </p>
-
-          <div className="p-4 bg-white inline-block rounded-2xl border-2 border-emerald-600 shadow-md mx-auto relative group">
-            {stationQRUrl ? (
-              <img
-                src={stationQRUrl}
-                alt="QR Portería La Constancia"
-                className="w-56 h-56 mx-auto object-contain"
-              />
+            {effectiveOnline ? (
+              <Wifi className="w-3.5 h-3.5 text-emerald-700" />
             ) : (
-              <div className="w-56 h-56 flex items-center justify-center text-slate-400 text-xs">
-                Generando QR...
-              </div>
+              <WifiOff className="w-3.5 h-3.5 text-amber-700" />
             )}
-            <div className="mt-2 text-[10px] font-mono font-bold text-[#0C5528]">
-              ESTACIÓN: PORTERÍA PRINCIPAL
-            </div>
-          </div>
-
-          <div className="mt-3 flex items-center justify-center gap-2">
-            <button
-              onClick={() => window.print()}
-              className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs rounded-xl flex items-center gap-1.5 transition cursor-pointer shadow-xs"
-            >
-              <Printer className="w-3.5 h-3.5 text-slate-500" /> Imprimir QR de Portería
-            </button>
-          </div>
-        </div>
-
-        {/* Offline Queue Section */}
-        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 max-w-md mx-auto mb-6 text-left space-y-3">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-slate-600 flex items-center gap-1.5">
-              <Database className="w-3.5 h-3.5 text-amber-600" /> Cola Offline Acumulada:
-            </span>
-            <span className="bg-amber-200 text-amber-950 px-2 py-0.5 rounded-full font-bold text-[11px]">
-              {offlineQueue.length} escaneo(s)
-            </span>
-          </div>
-
-          {offlineQueue.length > 0 && (
-            <div className="flex items-center gap-2 pt-1">
-              <button
-                onClick={handleSyncQueue}
-                className="flex-1 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg text-xs flex items-center justify-center gap-1 transition cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" /> Sincronizar Cola al Servidor
-              </button>
-              <button
-                onClick={handleExportOfflineBackup}
-                className="p-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg text-xs transition cursor-pointer"
-                title="Descargar copia de seguridad CSV de los registros locales"
-              >
-                <HardDriveDownload className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Footer Actions */}
-        <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-          <button
-            onClick={() => onNavigate('director')}
-            className="px-4 py-2 border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs rounded-xl flex items-center gap-1.5 transition cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Volver a Consola
-          </button>
-          <button
-            onClick={() => onNavigate('reporte', { tipo_registro: 'asistencias' })}
-            className="px-5 py-2 bg-[#0C5528] hover:bg-[#072e19] text-white font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-md transition cursor-pointer"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5 text-amber-300" /> Ver Libro de Asistencias
+            <span>{forceSimulatedOffline ? 'Restablecer red' : 'Simular modo offline'}</span>
           </button>
         </div>
       </div>
 
-      {/* =========================================================================
-          MODAL: CARNETS DIGITALES DEL PERSONAL CON QR
-         ========================================================================= */}
-      {showStaffCardsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col border border-slate-200">
-            {/* Modal Header */}
-            <div className="bg-[#0C5528] text-white px-6 py-4 flex items-center justify-between">
+      {/* Live Scan Confirmation Banner */}
+      {scanResult && (
+        <div
+          role="status"
+          className={`p-4 rounded-xl border flex items-start gap-3 ${
+            scanResult.ok
+              ? scanResult.estado === 'Tarde'
+                ? 'bg-amber-50 border-amber-200 text-amber-950'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+              : 'bg-red-50 border-red-200 text-red-950'
+          }`}
+        >
+          {scanResult.ok ? (
+            <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+          ) : (
+            <ShieldAlert className="w-5 h-5 text-red-700 shrink-0 mt-0.5" />
+          )}
+
+          <div className="flex-1 text-xs space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-sm text-[#141E19]">
+                {scanResult.ok ? 'Marcación validada' : 'Aviso de marcación'}
+              </span>
+              {scanResult.estado && (
+                <StatusTag
+                  label={getAttendanceStatusPresentation(scanResult.estado).label}
+                  tone={getAttendanceStatusPresentation(scanResult.estado).tone}
+                />
+              )}
+            </div>
+            <p className="text-[#141E19]">{scanResult.message}</p>
+            {scanResult.usuario && (
+              <div className="text-[11px] text-[#5A6760] pt-1 font-mono-tabular">
+                {scanResult.usuario.nombre} {scanResult.usuario.apellido} ·{' '}
+                {getRoleDisplayLabel(scanResult.usuario.rol)} · Hora: {scanResult.hora}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Main 2-Column Station Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: Optical Camera Chamber + Station Printable QR (7 cols) */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* Dark Optical Scanner Chamber */}
+          <section className="bg-[#0B1215] text-white rounded-xl p-5 border border-slate-800 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+                  <ScanLine className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-white leading-tight">
+                    Escáner óptico de códigos QR
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Lee carnets del personal o el código QR de portería en tiempo real
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {isCameraActive && (
+                  <button
+                    type="button"
+                    onClick={toggleCameraFacing}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition-ui cursor-pointer whitespace-nowrap"
+                  >
+                    Voltear cámara
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-ui cursor-pointer border border-slate-700 whitespace-nowrap"
+                >
+                  <UploadCloud className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Subir foto QR</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="relative w-full h-72 bg-[#05080A] rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center">
+              <video
+                ref={videoRef}
+                className={`w-full h-full object-cover ${isCameraActive ? 'block' : 'hidden'}`}
+                autoPlay
+                muted
+                playsInline
+              />
+
+              {!isCameraActive && (
+                <div className="text-center p-6 space-y-3 z-10">
+                  <div className="w-12 h-12 rounded-xl bg-slate-800/90 border border-slate-700 text-emerald-400 flex items-center justify-center mx-auto">
+                    <Camera className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-white">Cámara lista para escanear</h3>
+                    <p className="text-xs text-slate-400 max-w-xs mx-auto mt-1">
+                      Activa la cámara para leer carnets de llegada al instante.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={startCamera}
+                    className="py-2 px-4 bg-[#0C5528] hover:bg-[#08381B] text-white font-semibold rounded-lg text-xs transition-ui cursor-pointer inline-flex items-center gap-2"
+                  >
+                    <Camera className="w-4 h-4 text-amber-300" />
+                    <span>Activar cámara de portería</span>
+                  </button>
+                </div>
+              )}
+
+              {isCameraActive && (
+                <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                  <div className="w-48 h-48 border-2 border-emerald-400 rounded-xl relative overflow-hidden flex items-center justify-center">
+                    {!isScanningCooldown && (
+                      <div
+                        aria-hidden="true"
+                        className="absolute left-1.5 right-1.5 top-2 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-qr-sweep"
+                      />
+                    )}
+                    {isScanningCooldown && (
+                      <div className="absolute inset-0 bg-emerald-950/85 flex flex-col items-center justify-center p-2 text-center rounded-xl animate-modal-pop">
+                        <CheckCircle2 className="w-7 h-7 text-emerald-400 mb-1" />
+                        <span className="text-xs font-semibold text-white">QR procesado</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {isCameraActive && (
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="absolute top-3 right-3 px-2.5 py-1.5 rounded-lg bg-black/70 hover:bg-black text-white text-xs font-semibold inline-flex items-center gap-1 transition-ui cursor-pointer"
+                >
+                  <CameraOff className="w-3.5 h-3.5 text-red-400" />
+                  <span>Detener</span>
+                </button>
+              )}
+            </div>
+
+            {cameraError && (
+              <div className="p-3 bg-red-950/60 border border-red-800 text-red-200 text-xs rounded-lg flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <span>{cameraError}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Confirma con sonido al validar</span>
+              </span>
+              <span>Compatible con teléfonos, tablets y cámaras web</span>
+            </div>
+          </section>
+
+          {/* Station QR Stand */}
+          <section className="surface-panel p-5 flex flex-col sm:flex-row items-center gap-5">
+            <div className="p-3 bg-[#F6F7F5] rounded-xl border border-[#E2E6E2] shrink-0 text-center">
+              {stationQRUrl ? (
+                <img
+                  src={stationQRUrl}
+                  alt="QR Portería La Constancia"
+                  className="w-36 h-36 object-contain mx-auto"
+                />
+              ) : (
+                <div className="w-36 h-36 flex items-center justify-center text-[#5A6760] text-xs">
+                  Generando QR...
+                </div>
+              )}
+            </div>
+            <div className="space-y-2 text-center sm:text-left">
+              <h2 className="text-sm font-bold text-[#141E19]">
+                Código QR institucional de portería
+              </h2>
+              <p className="text-xs text-[#5A6760] leading-relaxed">
+                Imprime o mantén visible este código en recepción para que el personal registre su llegada desde su dispositivo.
+              </p>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-3.5 py-2 bg-white hover:bg-[#F6F7F5] text-[#141E19] border border-[#E2E6E2] font-semibold text-xs rounded-lg inline-flex items-center gap-1.5 transition-ui cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5 text-[#5A6760]" />
+                <span>Imprimir QR de portería</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        {/* Right: Quick Staff Check-In + Offline Queue (5 cols) */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Quick 1-click Check-In */}
+          <section className="surface-panel p-5 space-y-4">
+            <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#E2E6E2]">
               <div>
-                <h3 className="font-extrabold text-base flex items-center gap-2">
-                  <IdCard className="w-5 h-5 text-amber-300" />
-                  Carnets Escolares y Códigos QR del Personal
-                </h3>
-                <p className="text-xs text-emerald-200">
-                  Puede escanear directamente estos códigos desde la cámara o imprimirlos
+                <h2 className="text-sm font-bold text-[#141E19] flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-[#0C5528]" />
+                  <span>Validación rápida en portería</span>
+                </h2>
+                <p className="text-xs text-[#5A6760] mt-0.5">
+                  Registra la llegada del funcionario en un clic
                 </p>
               </div>
               <button
-                onClick={() => setShowStaffCardsModal(false)}
-                className="p-1 hover:bg-white/10 rounded-lg text-white/80 hover:text-white transition cursor-pointer"
+                type="button"
+                onClick={() => setShowStaffCardsModal(true)}
+                className="px-3 py-1.5 bg-[#F6F7F5] hover:bg-[#F1F3F0] border border-[#E2E6E2] rounded-lg text-xs font-semibold text-[#141E19] inline-flex items-center gap-1.5 transition-ui cursor-pointer shrink-0 whitespace-nowrap"
               >
-                <X className="w-5 h-5" />
+                <IdCard className="w-3.5 h-3.5 text-[#DF5C12]" />
+                <span>Carnets ({users.length})</span>
               </button>
             </div>
 
-            {/* Modal Body: Cards Grid */}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <label htmlFor="quick-scan-user" className="sr-only">
+                Seleccionar funcionario
+              </label>
+              <select
+                id="quick-scan-user"
+                value={selectedUserToScan}
+                onChange={e => setSelectedUserToScan(Number(e.target.value))}
+                className="text-xs p-2.5 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg flex-1 focus:outline-none focus:bg-white focus:border-[#0C5528]"
+              >
+                {users.map(u => (
+                  <option key={u.id} value={u.id}>
+                    {u.apellido}, {u.nombre} · {getRoleDisplayLabel(u.rol)}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  const userObj = users.find(u => u.id === selectedUserToScan);
+                  if (userObj) {
+                    const payload = getStaffQRPayload(
+                      userObj.id,
+                      `${userObj.nombre} ${userObj.apellido}`,
+                      userObj.rol
+                    );
+                    handleProcessScannedCode(payload);
+                  }
+                }}
+                className="px-4 py-2.5 bg-[#0C5528] hover:bg-[#08381B] text-white font-semibold text-xs rounded-lg transition-ui cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-amber-300" />
+                <span>Validar llegada</span>
+              </button>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <span className="text-xs font-semibold text-[#5A6760] block">
+                Marcación instantánea por personal
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {users.map(u => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedUserToScan(u.id);
+                      const payload = getStaffQRPayload(
+                        u.id,
+                        `${u.nombre} ${u.apellido}`,
+                        u.rol
+                      );
+                      handleProcessScannedCode(payload);
+                    }}
+                    className="px-3 py-2 rounded-lg bg-[#F6F7F5] hover:bg-emerald-50 border border-[#E2E6E2] hover:border-emerald-300 text-xs font-medium text-[#141E19] hover:text-[#0C5528] transition-ui cursor-pointer text-left truncate"
+                  >
+                    {u.nombre} {u.apellido}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Offline Queue */}
+          <section className="surface-panel p-5 space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-[#141E19] inline-flex items-center gap-2">
+                <Database className="w-4 h-4 text-amber-600" />
+                <span>Cola offline de portería</span>
+              </span>
+              <span className="font-mono-tabular font-semibold text-[#5A6760]">
+                {offlineQueue.length} pendiente(s)
+              </span>
+            </div>
+
+            {offlineQueue.length > 0 ? (
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleSyncQueue}
+                  className="flex-1 py-2 bg-[#0C5528] hover:bg-[#08381B] text-white font-semibold rounded-lg text-xs inline-flex items-center justify-center gap-1.5 transition-ui cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Sincronizar al servidor</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Exportar respaldo CSV de cola offline"
+                  onClick={handleExportOfflineBackup}
+                  className="p-2 bg-white border border-[#E2E6E2] hover:bg-[#F6F7F5] text-[#141E19] rounded-lg transition-ui cursor-pointer"
+                >
+                  <HardDriveDownload className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <p className="text-xs text-[#5A6760]">
+                Sin marcaciones locales pendientes por sincronizar.
+              </p>
+            )}
+          </section>
+
+          {/* Footer Shortcuts */}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('director')}
+              className="px-3.5 py-2 border border-[#E2E6E2] bg-white text-[#141E19] hover:bg-[#F1F3F0] font-semibold text-xs rounded-lg inline-flex items-center gap-1.5 transition-ui cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Volver a resumen</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('reporte', { tipo_registro: 'asistencias' })}
+              className="px-4 py-2 bg-[#141E19] hover:bg-[#23312A] text-white font-semibold text-xs rounded-lg inline-flex items-center gap-1.5 transition-ui cursor-pointer"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-amber-300" />
+              <span>Ver libro de asistencias</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Modal: Carnets Digitales */}
+      {showStaffCardsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-4 animate-backdrop-fade">
+          <div className="bg-white rounded-2xl shadow-xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col border border-[#E2E6E2] animate-modal-pop">
+            <div className="bg-[#0A361C] text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-semibold text-sm flex items-center gap-2">
+                  <IdCard className="w-4 h-4 text-amber-300" />
+                  <span>Carnets digitales del personal</span>
+                </h3>
+                <p className="text-xs text-emerald-100/80 mt-0.5">
+                  Escanea directamente o registra la entrada de prueba
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Cerrar ventana de carnets"
+                onClick={() => setShowStaffCardsModal(false)}
+                className="p-1.5 hover:bg-white/10 rounded-lg text-white/80 hover:text-white transition-ui cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
             <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
               {users.map(u => {
                 const qrUrl = staffQRCodes[u.id];
                 return (
                   <div
                     key={u.id}
-                    className="bg-white border-2 border-slate-200 hover:border-emerald-500 rounded-2xl p-4 shadow-sm hover:shadow-md transition text-center relative group"
+                    className="bg-white border border-[#E2E6E2] hover:border-[#0C5528] rounded-xl p-4 transition-ui text-center flex flex-col justify-between"
                   >
-                    <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 text-[#0C5528]">
-                      ID #{u.id}
-                    </span>
-
-                    <div className="text-xs font-extrabold text-slate-800 leading-tight mt-1">
-                      {u.nombre} {u.apellido}
+                    <div>
+                      <div className="text-[11px] font-mono-tabular text-[#5A6760]">
+                        ID #{u.id}
+                      </div>
+                      <div className="text-xs font-bold text-[#141E19] mt-0.5">
+                        {u.nombre} {u.apellido}
+                      </div>
+                      <div className="text-[11px] text-[#5A6760]">
+                        {getRoleDisplayLabel(u.rol)} · {u.departamento || 'Institucional'}
+                      </div>
                     </div>
-                    <div className="text-[10px] text-slate-500 font-medium">
-                      {u.rol === 'personal' ? 'Docente' : u.rol} · {u.departamento || 'Institucional'}
-                    </div>
 
-                    <div className="my-3 p-2 bg-slate-50 rounded-xl inline-block border border-slate-100">
+                    <div className="my-3 p-2 bg-[#F6F7F5] rounded-lg inline-block border border-[#E2E6E2] mx-auto">
                       {qrUrl ? (
                         <img
                           src={qrUrl}
@@ -869,7 +793,7 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
                           className="w-28 h-28 mx-auto object-contain"
                         />
                       ) : (
-                        <div className="w-28 h-28 flex items-center justify-center text-xs text-slate-400">
+                        <div className="w-28 h-28 flex items-center justify-center text-xs text-[#5A6760]">
                           Cargando...
                         </div>
                       )}
@@ -886,25 +810,23 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
                         handleProcessScannedCode(payload);
                         setShowStaffCardsModal(false);
                       }}
-                      className="w-full py-1.5 px-3 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[#0C5528] font-bold text-xs rounded-xl transition cursor-pointer flex items-center justify-center gap-1"
+                      className="w-full py-2 px-3 bg-[#F6F7F5] hover:bg-emerald-50 border border-[#E2E6E2] hover:border-[#0C5528] text-[#0C5528] font-semibold text-xs rounded-lg transition-ui cursor-pointer"
                     >
-                      <Sparkles className="w-3 h-3" />
-                      Escanear este carnet
+                      Validar llegada
                     </button>
                   </div>
                 );
               })}
             </div>
 
-            {/* Modal Footer */}
-            <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
-              <span className="text-xs text-slate-500">
-                {users.length} funcionarios con credencial digital QR activa
+            <div className="p-4 bg-[#F6F7F5] border-t border-[#E2E6E2] flex items-center justify-between">
+              <span className="text-xs text-[#5A6760] font-mono-tabular">
+                {users.length} funcionario(s) con credencial QR
               </span>
               <button
                 type="button"
                 onClick={() => setShowStaffCardsModal(false)}
-                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl transition cursor-pointer"
+                className="px-4 py-2 bg-white border border-[#E2E6E2] hover:bg-[#F1F3F0] text-[#141E19] font-semibold text-xs rounded-lg transition-ui cursor-pointer"
               >
                 Cerrar
               </button>

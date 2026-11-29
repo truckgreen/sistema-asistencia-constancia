@@ -1,21 +1,23 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { AsistenciaDiaria } from '../types';
+import { StatusTag } from '../components/StatusTag';
 import {
-  FileSpreadsheet,
-  Filter,
+  formatDateDMY,
+  formatTimeShort,
+  getAttendanceStatusPresentation,
+  getRoleDisplayLabel,
+} from '../utils/formatters';
+import {
   ArrowLeft,
   Download,
   Printer,
-  CheckCircle2,
-  AlertTriangle,
   Clock,
   FileHeart,
   Paperclip,
   Search,
   Eye,
-  Calendar,
-  UserCheck
+  X,
 } from 'lucide-react';
 
 interface ReporteViewProps {
@@ -23,7 +25,10 @@ interface ReporteViewProps {
   initialTipoRegistro?: string;
 }
 
-export const ReporteView: React.FC<ReporteViewProps> = ({ onNavigate, initialTipoRegistro = 'todos' }) => {
+export const ReporteView: React.FC<ReporteViewProps> = ({
+  onNavigate,
+  initialTipoRegistro = 'todos',
+}) => {
   const { attendances, users } = useApp();
 
   const [rolFiltro, setRolFiltro] = useState<string>('todos');
@@ -33,22 +38,16 @@ export const ReporteView: React.FC<ReporteViewProps> = ({ onNavigate, initialTip
   const [fechaFin, setFechaFin] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState<string>('');
 
-  // Selected justification for modal
   const [selectedJustification, setSelectedJustification] = useState<AsistenciaDiaria | null>(null);
 
-  // Filter attendances
   const filteredAttendances = useMemo(() => {
     return attendances.filter(item => {
       const user = users.find(u => u.id === item.usuario_id);
       if (!user) return false;
 
-      // Filter by role
       if (rolFiltro !== 'todos' && user.rol !== rolFiltro) return false;
-
-      // Filter by user
       if (usuarioIdFiltro !== 'todos' && String(item.usuario_id) !== usuarioIdFiltro) return false;
 
-      // Filter by record type
       const isInasistencia = [
         'Ausente',
         'Inasistencia Reportada',
@@ -59,11 +58,9 @@ export const ReporteView: React.FC<ReporteViewProps> = ({ onNavigate, initialTip
       if (tipoRegistro === 'inasistencias' && !isInasistencia) return false;
       if (tipoRegistro === 'asistencias' && isInasistencia) return false;
 
-      // Filter by date range
       if (fechaInicio && item.fecha < fechaInicio) return false;
       if (fechaFin && item.fecha > fechaFin) return false;
 
-      // Search term
       if (searchTerm.trim()) {
         const term = searchTerm.toLowerCase();
         const fullName = `${user.nombre} ${user.apellido}`.toLowerCase();
@@ -75,9 +72,17 @@ export const ReporteView: React.FC<ReporteViewProps> = ({ onNavigate, initialTip
     });
   }, [attendances, users, rolFiltro, usuarioIdFiltro, tipoRegistro, fechaInicio, fechaFin, searchTerm]);
 
-  // Export CSV
   const handleExportCSV = () => {
-    const headers = ['Fecha', 'Funcionario', 'Correo', 'Rol', 'Hora Registro', 'Retraso (min)', 'Estatus', 'Motivo'];
+    const headers = [
+      'Fecha',
+      'Funcionario',
+      'Correo',
+      'Rol',
+      'Hora Registro',
+      'Retraso (min)',
+      'Estatus',
+      'Motivo',
+    ];
     const rows = filteredAttendances.map(item => {
       const u = users.find(usr => usr.id === item.usuario_id);
       return [
@@ -92,133 +97,103 @@ export const ReporteView: React.FC<ReporteViewProps> = ({ onNavigate, initialTip
       ];
     });
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+    const csvContent =
+      'data:text/csv;charset=utf-8,' +
+      [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Libro_Asistencia_Constancia_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute(
+      'download',
+      `Libro_Asistencia_Constancia_${new Date().toISOString().split('T')[0]}.csv`
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
-  const getStatusBadge = (estado: string) => {
-    switch (estado) {
-      case 'A tiempo':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> A Tiempo
-          </span>
-        );
-      case 'Tarde':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" /> Con Retraso
-          </span>
-        );
-      case 'Inasistencia Reportada':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
-            <Clock className="w-3.5 h-3.5 text-blue-600" /> Pendiente
-          </span>
-        );
-      case 'Inasistencia Aprobada':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Aprobada
-          </span>
-        );
-      case 'Inasistencia Rechazada':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-red-100 text-red-800 border border-red-200">
-            Rechazada
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200">
-            {estado}
-          </span>
-        );
-    }
-  };
-
   return (
     <div className="space-y-6">
-      {/* Title & Navigation */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-[#E2E6E2]">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight flex items-center gap-2">
-            <FileSpreadsheet className="w-6 h-6 text-[#0C5528]" />
+          <h1 className="text-2xl font-bold text-[#141E19] tracking-tight">
             {tipoRegistro === 'inasistencias'
-              ? 'Libro Digital de Justificaciones de Inasistencias'
+              ? 'Libro de Inasistencias'
               : tipoRegistro === 'asistencias'
-              ? 'Libro Digital de Asistencias'
-              : 'Libro Digital de Asistencia & Auditoría'}
+              ? 'Libro de Asistencias'
+              : 'Libro Digital de Asistencia'}
           </h1>
-          <p className="text-xs text-slate-500 font-medium">
-            Auditoría cronológica estricta con respaldo normativo escolar
+          <p className="text-sm text-[#5A6760] mt-1">
+            Auditoría cronológica de ingresos, retrasos y justificaciones escolares
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 no-print">
           <button
+            type="button"
             onClick={() => onNavigate('director')}
-            className="px-3.5 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 transition cursor-pointer"
+            className="px-3.5 py-2 border border-[#E2E6E2] bg-white hover:bg-[#F1F3F0] text-[#141E19] font-semibold text-xs rounded-lg inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap"
           >
-            <ArrowLeft className="w-4 h-4" /> Consola Principal
+            <ArrowLeft className="w-4 h-4" />
+            <span>Resumen</span>
           </button>
           <button
+            type="button"
             onClick={handleExportCSV}
-            className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+            className="px-3.5 py-2 bg-[#0C5528] hover:bg-[#08381B] text-white font-semibold text-xs rounded-lg inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap"
           >
-            <Download className="w-4 h-4" /> Exportar CSV
+            <Download className="w-4 h-4" />
+            <span>Exportar CSV</span>
           </button>
           <button
+            type="button"
             onClick={() => window.print()}
-            className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+            className="px-3.5 py-2 bg-[#141E19] hover:bg-[#23312A] text-white font-semibold text-xs rounded-lg inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap"
           >
-            <Printer className="w-4 h-4 text-amber-300" /> Imprimir
+            <Printer className="w-4 h-4 text-amber-300" />
+            <span>Imprimir</span>
           </button>
         </div>
       </div>
 
       {/* Filter Panel */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm space-y-4">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-          <span className="text-xs font-bold uppercase text-slate-500 flex items-center gap-1.5">
-            <Filter className="w-4 h-4 text-emerald-700" /> Filtros Operativos de Búsqueda
-          </span>
-          <span className="text-xs text-slate-400">
-            {filteredAttendances.length} registro(s) encontrado(s)
+      <section className="surface-panel p-5 space-y-4 no-print">
+        <div className="flex items-center justify-between pb-2 border-b border-[#E2E6E2]">
+          <span className="text-xs font-bold text-[#141E19]">Filtros de búsqueda</span>
+          <span className="text-xs text-[#5A6760] font-mono-tabular">
+            {filteredAttendances.length} registro(s)
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
-          {/* Rol */}
           <div>
-            <label className="block font-bold text-slate-600 mb-1">Rol Estructural</label>
+            <label htmlFor="rep-rol" className="block font-semibold text-[#141E19] mb-1">
+              Rol
+            </label>
             <select
+              id="rep-rol"
               value={rolFiltro}
               onChange={e => setRolFiltro(e.target.value)}
-              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
+              className="w-full p-2 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg focus:outline-none focus:bg-white focus:border-[#0C5528]"
             >
-              <option value="todos">Todos los Roles</option>
-              <option value="personal">Docente</option>
+              <option value="todos">Todos los roles</option>
+              <option value="personal">Profesor</option>
               <option value="administrativo">Administrativo</option>
               <option value="obrero">Obrero</option>
             </select>
           </div>
 
-          {/* Funcionario */}
           <div>
-            <label className="block font-bold text-slate-600 mb-1">Funcionario</label>
+            <label htmlFor="rep-user" className="block font-semibold text-[#141E19] mb-1">
+              Funcionario
+            </label>
             <select
+              id="rep-user"
               value={usuarioIdFiltro}
               onChange={e => setUsuarioIdFiltro(e.target.value)}
-              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
+              className="w-full p-2 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg focus:outline-none focus:bg-white focus:border-[#0C5528]"
             >
-              <option value="todos">Todos los Funcionarios</option>
+              <option value="todos">Todos los funcionarios</option>
               {users.map(u => (
                 <option key={u.id} value={u.id}>
                   {u.apellido}, {u.nombre}
@@ -227,126 +202,127 @@ export const ReporteView: React.FC<ReporteViewProps> = ({ onNavigate, initialTip
             </select>
           </div>
 
-          {/* Tipo Registro */}
           <div>
-            <label className="block font-bold text-slate-600 mb-1">Tipo de Registro</label>
+            <label htmlFor="rep-tipo" className="block font-semibold text-[#141E19] mb-1">
+              Tipo de registro
+            </label>
             <select
+              id="rep-tipo"
               value={tipoRegistro}
               onChange={e => setTipoRegistro(e.target.value)}
-              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
+              className="w-full p-2 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg focus:outline-none focus:bg-white focus:border-[#0C5528]"
             >
-              <option value="todos">Asistencias e Inasistencias</option>
-              <option value="asistencias">Solo Asistencias</option>
-              <option value="inasistencias">Solo Inasistencias</option>
+              <option value="todos">Asistencias e inasistencias</option>
+              <option value="asistencias">Solo asistencias</option>
+              <option value="inasistencias">Solo inasistencias</option>
             </select>
           </div>
 
-          {/* Fecha Inicio */}
           <div>
-            <label className="block font-bold text-slate-600 mb-1">Desde</label>
+            <label htmlFor="rep-desde" className="block font-semibold text-[#141E19] mb-1">
+              Desde
+            </label>
             <input
+              id="rep-desde"
               type="date"
               value={fechaInicio}
               onChange={e => setFechaInicio(e.target.value)}
-              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
+              className="w-full p-2 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg font-mono-tabular focus:outline-none focus:bg-white focus:border-[#0C5528]"
             />
           </div>
 
-          {/* Fecha Fin */}
           <div>
-            <label className="block font-bold text-slate-600 mb-1">Hasta</label>
+            <label htmlFor="rep-hasta" className="block font-semibold text-[#141E19] mb-1">
+              Hasta
+            </label>
             <input
+              id="rep-hasta"
               type="date"
               value={fechaFin}
               onChange={e => setFechaFin(e.target.value)}
-              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
+              className="w-full p-2 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg font-mono-tabular focus:outline-none focus:bg-white focus:border-[#0C5528]"
             />
           </div>
         </div>
 
-        {/* Search bar */}
-        <div className="relative pt-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 mt-0.5" />
+        <div className="relative">
+          <Search className="w-4 h-4 text-[#5A6760] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <label htmlFor="rep-search" className="sr-only">
+            Buscar por nombre o correo
+          </label>
           <input
+            id="rep-search"
             type="text"
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
             placeholder="Buscar por nombre o correo del funcionario..."
-            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-700"
+            className="w-full pl-9 pr-4 py-2 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg text-xs text-[#141E19] placeholder:text-[#88948D] focus:outline-none focus:bg-white focus:border-[#0C5528]"
           />
         </div>
-      </div>
+      </section>
 
       {/* Results Table */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+      <section className="surface-panel overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#0C5528] text-white font-bold uppercase tracking-wider text-[11px]">
-                <th className="py-3.5 px-4">Fecha de Jornada</th>
-                <th className="py-3.5 px-4">Funcionario / Empleado</th>
-                <th className="py-3.5 px-4">Estampado de Tiempo</th>
-                <th className="py-3.5 px-4 text-center">Retraso</th>
-                <th className="py-3.5 px-4 text-center">Estatus Operativo</th>
-                <th className="py-3.5 px-4 text-right">Detalles</th>
+              <tr className="bg-[#0A361C] text-white font-semibold text-[11px]">
+                <th className="py-3 px-4">Fecha</th>
+                <th className="py-3 px-4">Funcionario</th>
+                <th className="py-3 px-4">Hora de registro</th>
+                <th className="py-3 px-4 text-right">Retraso</th>
+                <th className="py-3 px-4">Estatus</th>
+                <th className="py-3 px-4 text-right">Detalles</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#E2E6E2]">
               {filteredAttendances.length > 0 ? (
                 filteredAttendances.map(registro => {
                   const user = users.find(u => u.id === registro.usuario_id);
-                  const timeFormatted = registro.hora_registro
-                    ? new Date(registro.hora_registro).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        second: '2-digit',
-                        hour12: true,
-                      })
-                    : '--:--:--';
-
-                  const dateParts = registro.fecha.split('-');
-                  const dateFormatted = `${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`;
-
+                  const presentation = getAttendanceStatusPresentation(registro.estado);
                   return (
-                    <tr key={registro.id} className="hover:bg-slate-50/70 transition">
-                      <td className="py-3.5 px-4 font-semibold text-slate-700 whitespace-nowrap">
-                        {dateFormatted}
+                    <tr key={registro.id} className="hover:bg-[#F6F7F5]/60 transition-ui">
+                      <td className="py-3 px-4 font-mono-tabular font-medium text-[#141E19] whitespace-nowrap">
+                        {formatDateDMY(registro.fecha)}
                       </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-slate-900">
-                          {user ? `${user.apellido}, ${user.nombre}` : `Usuario #${registro.usuario_id}`}
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-[#141E19]">
+                          {user
+                            ? `${user.apellido}, ${user.nombre}`
+                            : `Usuario #${registro.usuario_id}`}
                         </div>
-                        <div className="text-[11px] text-slate-400 font-mono">
-                          {user?.correo} · <span className="uppercase font-semibold">{user?.rol}</span>
+                        <div className="text-[11px] text-[#5A6760] font-mono-tabular">
+                          {user?.correo} · {getRoleDisplayLabel(user?.rol || 'personal')}
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap font-mono text-slate-600">
-                        <Clock className="w-3.5 h-3.5 inline text-slate-400 mr-1" />
-                        {timeFormatted}
+                      <td className="py-3 px-4 whitespace-nowrap font-mono-tabular text-[#5A6760]">
+                        <Clock className="w-3.5 h-3.5 inline text-[#88948D] mr-1.5" />
+                        {formatTimeShort(registro.hora_registro)}
                       </td>
-                      <td className="py-3.5 px-4 text-center">
+                      <td className="py-3 px-4 text-right font-mono-tabular whitespace-nowrap">
                         {registro.minutos_retraso > 0 ? (
-                          <span className="font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                          <span className="font-semibold text-amber-700">
                             +{registro.minutos_retraso} min
                           </span>
                         ) : (
-                          <span className="text-slate-300">-</span>
+                          <span className="text-[#88948D]">—</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                        {getStatusBadge(registro.estado)}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <StatusTag label={presentation.label} tone={presentation.tone} />
                       </td>
-                      <td className="py-3.5 px-4 text-right">
+                      <td className="py-3 px-4 text-right">
                         {registro.motivo || registro.observaciones || registro.archivo_adjunto ? (
                           <button
+                            type="button"
+                            aria-label="Ver detalles de justificación"
                             onClick={() => setSelectedJustification(registro)}
-                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition cursor-pointer"
-                            title="Ver detalles de justificación"
+                            className="p-1.5 rounded-lg border border-[#E2E6E2] hover:bg-[#F1F3F0] text-[#141E19] transition-ui cursor-pointer"
                           >
                             <Eye className="w-4 h-4" />
                           </button>
                         ) : (
-                          <span className="text-slate-300 text-[11px]">-</span>
+                          <span className="text-[#88948D]">—</span>
                         )}
                       </td>
                     </tr>
@@ -354,85 +330,84 @@ export const ReporteView: React.FC<ReporteViewProps> = ({ onNavigate, initialTip
                 })
               ) : (
                 <tr>
-                  <td colSpan={6} className="text-center py-12 text-slate-400">
-                    <FileHeart className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                    No se encontraron registros de asistencia con los criterios seleccionados.
+                  <td colSpan={6} className="text-center py-12 text-[#5A6760]">
+                    <FileHeart className="w-7 h-7 text-[#C8D0C8] mx-auto mb-2" />
+                    No se encontraron registros con los criterios seleccionados.
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
 
       {/* Modal: Detalles de Justificación */}
       {selectedJustification && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
-            <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-sm flex items-center gap-2">
-                <FileHeart className="w-4 h-4 text-amber-400" />
-                Detalles de Justificación
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-4 animate-backdrop-fade">
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden border border-[#E2E6E2] animate-modal-pop">
+            <div className="bg-[#0A361C] text-white px-6 py-4 flex items-center justify-between">
+              <h3 className="font-semibold text-sm flex items-center gap-2">
+                <FileHeart className="w-4 h-4 text-amber-300" />
+                <span>Detalles de justificación</span>
               </h3>
               <button
+                type="button"
+                aria-label="Cerrar ventana"
                 onClick={() => setSelectedJustification(null)}
-                className="text-white/80 hover:text-white text-xl font-bold cursor-pointer"
+                className="p-1 text-white/80 hover:text-white rounded-lg cursor-pointer"
               >
-                &times;
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-6 space-y-3.5 text-xs text-slate-700">
+            <div className="p-6 space-y-4 text-xs text-[#141E19]">
               <div>
-                <span className="block text-[11px] font-bold text-slate-400 uppercase">Funcionario</span>
-                <span className="font-bold text-sm text-slate-900">
+                <span className="block text-[11px] font-medium text-[#5A6760]">Funcionario</span>
+                <span className="font-semibold text-sm">
                   {(() => {
                     const u = users.find(usr => usr.id === selectedJustification.usuario_id);
-                    return u ? `${u.apellido}, ${u.nombre} (${u.correo})` : '';
+                    return u ? `${u.apellido}, ${u.nombre} · ${u.correo}` : '';
                   })()}
                 </span>
               </div>
 
-              <div>
-                <span className="block text-[11px] font-bold text-slate-400 uppercase">Fecha del Reporte</span>
-                <span className="font-semibold">{selectedJustification.fecha}</span>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <span className="block text-[11px] font-medium text-[#5A6760]">Fecha</span>
+                  <span className="font-mono-tabular font-semibold">
+                    {formatDateDMY(selectedJustification.fecha)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[11px] font-medium text-[#5A6760]">Motivo</span>
+                  <span className="font-semibold capitalize">
+                    {selectedJustification.motivo || 'No especificado'}
+                  </span>
+                </div>
               </div>
 
               <div>
-                <span className="block text-[11px] font-bold text-slate-400 uppercase">Motivo</span>
-                <span className="font-bold capitalize text-slate-800">
-                  {selectedJustification.motivo || 'No especificado'}
-                </span>
-              </div>
-
-              <div>
-                <span className="block text-[11px] font-bold text-slate-400 uppercase">Observaciones</span>
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl mt-1 text-slate-600 leading-relaxed">
-                  {selectedJustification.observaciones || 'Sin observaciones adicionales registradas.'}
+                <span className="block text-[11px] font-medium text-[#5A6760]">Observaciones</span>
+                <div className="p-3 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg mt-1 text-[#141E19] leading-relaxed">
+                  {selectedJustification.observaciones || 'Sin observaciones adicionales.'}
                 </div>
               </div>
 
               {selectedJustification.archivo_adjunto && (
-                <div>
-                  <span className="block text-[11px] font-bold text-slate-400 uppercase mb-1">
-                    Documento Adjunto
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between">
+                  <span className="flex items-center gap-2 text-amber-950 font-medium">
+                    <Paperclip className="w-4 h-4 text-amber-700" />
+                    <span>{selectedJustification.archivo_adjunto}</span>
                   </span>
-                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-amber-900 font-medium">
-                      <Paperclip className="w-4 h-4 text-amber-600" />
-                      {selectedJustification.archivo_adjunto}
-                    </span>
-                    <span className="text-[10px] bg-amber-200 text-amber-900 px-2 py-0.5 rounded font-bold">
-                      Constancia Verificada
-                    </span>
-                  </div>
+                  <span className="text-[11px] font-semibold text-amber-900">Adjunto</span>
                 </div>
               )}
 
-              <div className="pt-4 border-t border-slate-100 flex justify-end">
+              <div className="pt-3 border-t border-[#E2E6E2] flex justify-end">
                 <button
+                  type="button"
                   onClick={() => setSelectedJustification(null)}
-                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs transition cursor-pointer"
+                  className="px-4 py-2 bg-[#141E19] hover:bg-[#23312A] text-white font-semibold rounded-lg text-xs transition-ui cursor-pointer"
                 >
                   Cerrar
                 </button>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
-import { WifiOff, ShieldCheck, RefreshCw } from 'lucide-react';
+import { WifiOff } from 'lucide-react';
 
 export const OfflineIndicator: React.FC = () => {
   const isOnline = useOnlineStatus();
@@ -8,13 +8,17 @@ export const OfflineIndicator: React.FC = () => {
   if (isOnline) return null;
 
   return (
-    <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2.5 rounded-2xl bg-amber-600 text-white px-4 py-2.5 text-xs font-bold shadow-2xl border border-amber-400 animate-bounce">
-      <div className="w-2.5 h-2.5 rounded-full bg-white animate-pulse" />
-      <WifiOff className="w-4 h-4 text-amber-200" />
-      <div>
-        <span>Modo Portería Offline Activo</span>
-        <span className="block text-[10px] font-normal text-amber-100">
-          Los escaneos QR se guardan localmente y se sincronizarán al volver la red.
+    <div
+      role="status"
+      className="fixed bottom-4 left-4 z-50 flex items-center gap-3 rounded-xl bg-[#1C1917] text-white px-4 py-2.5 text-xs border border-amber-500/40 shadow-lg max-w-sm"
+    >
+      <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
+      <div className="min-w-0">
+        <span className="font-semibold block leading-tight text-amber-300">
+          Modo Portería Offline Activo
+        </span>
+        <span className="block text-[11px] text-slate-300 leading-snug mt-0.5">
+          Los escaneos QR se guardan localmente hasta recuperar conexión.
         </span>
       </div>
     </div>
