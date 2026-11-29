@@ -189,7 +189,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="w-9 h-9 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
             {!logoError ? (
               <img
-                src="/img/logo.png"
+                src="/img/logoo.png"
                 alt={`Escudo ${INSTITUTION_CONFIG.shortName}`}
                 referrerPolicy="no-referrer"
                 onError={() => setLogoError(true)}

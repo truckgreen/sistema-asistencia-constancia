@@ -10,7 +10,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['apple-touch-icon.png', 'img/logo.png'],
+      includeAssets: ['apple-touch-icon.png', 'img/logoo.png'],
       manifest: {
         id: '/',
         name: 'Sistema Asistencia La Constancia',
