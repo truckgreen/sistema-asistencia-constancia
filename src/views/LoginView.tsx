@@ -64,7 +64,6 @@ export const LoginView: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [suggestedRole, setSuggestedRole] = useState<RolUsuario | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [setupNombre, setSetupNombre] = useState('Director');
@@ -81,22 +80,17 @@ export const LoginView: React.FC = () => {
   const handleRoleChange = (role: RolUsuario) => {
     setSelectedRole(role);
     setErrorMsg(null);
-    setSuggestedRole(null);
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    setSuggestedRole(null);
     setIsSubmitting(true);
 
     const result = await login(identifier, password, selectedRole);
     setIsSubmitting(false);
     if (!result.ok) {
       setErrorMsg(result.message);
-      if (result.suggestedRole) {
-        setSuggestedRole(result.suggestedRole);
-      }
     }
   };
 
@@ -119,7 +113,6 @@ export const LoginView: React.FC = () => {
 
   const handleGoogleSignIn = async () => {
     setErrorMsg(null);
-    setSuggestedRole(null);
     setIsSubmitting(true);
     const result = await loginWithGoogle();
     setIsSubmitting(false);
@@ -421,21 +414,10 @@ export const LoginView: React.FC = () => {
                   {errorMsg && (
                     <div
                       role="alert"
-                      className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 flex items-start justify-between gap-2 animate-toast-in"
+                      className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 flex items-start gap-2 animate-toast-in"
                     >
-                      <div className="flex items-start gap-2">
-                        <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                        <span>{errorMsg}</span>
-                      </div>
-                      {suggestedRole && (
-                        <button
-                          type="button"
-                          onClick={() => handleRoleChange(suggestedRole)}
-                          className="text-xs font-semibold text-red-900 underline hover:no-underline whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          Cambiar pestaña
-                        </button>
-                      )}
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      <span>{errorMsg}</span>
                     </div>
                   )}
 

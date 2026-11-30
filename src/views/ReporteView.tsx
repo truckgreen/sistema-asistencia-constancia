@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { AsistenciaDiaria } from '../types';
 import { StatusTag } from '../components/StatusTag';
@@ -40,36 +40,59 @@ export const ReporteView: React.FC<ReporteViewProps> = ({
 
   const [selectedJustification, setSelectedJustification] = useState<AsistenciaDiaria | null>(null);
 
+  useEffect(() => {
+    setTipoRegistro(initialTipoRegistro);
+  }, [initialTipoRegistro]);
+
+  const hasActiveFilters =
+    rolFiltro !== 'todos' ||
+    usuarioIdFiltro !== 'todos' ||
+    tipoRegistro !== 'todos' ||
+    Boolean(fechaInicio) ||
+    Boolean(fechaFin) ||
+    Boolean(searchTerm.trim());
+
+  const clearFilters = () => {
+    setRolFiltro('todos');
+    setUsuarioIdFiltro('todos');
+    setTipoRegistro('todos');
+    setFechaInicio('');
+    setFechaFin('');
+    setSearchTerm('');
+  };
+
   const filteredAttendances = useMemo(() => {
-    return attendances.filter(item => {
-      const user = users.find(u => u.id === item.usuario_id);
-      if (!user) return false;
+    return attendances
+      .filter(item => {
+        const user = users.find(u => u.id === item.usuario_id);
 
-      if (rolFiltro !== 'todos' && user.rol !== rolFiltro) return false;
-      if (usuarioIdFiltro !== 'todos' && String(item.usuario_id) !== usuarioIdFiltro) return false;
+        if (rolFiltro !== 'todos' && user?.rol !== rolFiltro) return false;
+        if (usuarioIdFiltro !== 'todos' && String(item.usuario_id) !== usuarioIdFiltro) return false;
 
-      const isInasistencia = [
-        'Ausente',
-        'Inasistencia Reportada',
-        'Inasistencia Aprobada',
-        'Inasistencia Rechazada',
-      ].includes(item.estado);
+        const isInasistencia = [
+          'Ausente',
+          'Inasistencia Reportada',
+          'Inasistencia Aprobada',
+          'Inasistencia Rechazada',
+        ].includes(item.estado);
 
-      if (tipoRegistro === 'inasistencias' && !isInasistencia) return false;
-      if (tipoRegistro === 'asistencias' && isInasistencia) return false;
+        if (tipoRegistro === 'inasistencias' && !isInasistencia) return false;
+        if (tipoRegistro === 'asistencias' && isInasistencia) return false;
 
-      if (fechaInicio && item.fecha < fechaInicio) return false;
-      if (fechaFin && item.fecha > fechaFin) return false;
+        if (fechaInicio && item.fecha < fechaInicio) return false;
+        if (fechaFin && item.fecha > fechaFin) return false;
 
-      if (searchTerm.trim()) {
-        const term = searchTerm.toLowerCase();
-        const fullName = `${user.nombre} ${user.apellido}`.toLowerCase();
-        const email = user.correo.toLowerCase();
-        if (!fullName.includes(term) && !email.includes(term)) return false;
-      }
+        if (searchTerm.trim()) {
+          if (!user) return false;
+          const term = searchTerm.toLowerCase();
+          const fullName = `${user.nombre} ${user.apellido}`.toLowerCase();
+          const email = user.correo.toLowerCase();
+          if (!fullName.includes(term) && !email.includes(term)) return false;
+        }
 
-      return true;
-    });
+        return true;
+      })
+      .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
   }, [attendances, users, rolFiltro, usuarioIdFiltro, tipoRegistro, fechaInicio, fechaFin, searchTerm]);
 
   const handleExportCSV = () => {
@@ -158,11 +181,22 @@ export const ReporteView: React.FC<ReporteViewProps> = ({
 
       {/* Filter Panel */}
       <section className="surface-panel p-5 space-y-4 no-print">
-        <div className="flex items-center justify-between pb-2 border-b border-[#E2E6E2]">
+        <div className="flex items-center justify-between pb-2 border-b border-[#E2E6E2] gap-2">
           <span className="text-xs font-bold text-[#141E19]">Filtros de búsqueda</span>
-          <span className="text-xs text-[#5A6760] font-mono-tabular">
-            {filteredAttendances.length} registro(s)
-          </span>
+          <div className="flex items-center gap-3">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="text-xs font-semibold text-[#0C5528] hover:underline cursor-pointer"
+              >
+                Limpiar filtros
+              </button>
+            )}
+            <span className="text-xs text-[#5A6760] font-mono-tabular">
+              {filteredAttendances.length} registro(s)
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">

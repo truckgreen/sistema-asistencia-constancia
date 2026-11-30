@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  getLocalIsoDate,
   formatDayMonthShort,
   formatDateDMY,
   getRoleDisplayLabel,
@@ -20,6 +21,11 @@ import {
 
 const SAMPLE_PDF_BASE64 = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF').toString('base64');
 const SAMPLE_PDF_DATA_URL = `data:application/pdf;base64,${SAMPLE_PDF_BASE64}`;
+
+test('getLocalIsoDate formats local calendar date as YYYY-MM-DD', () => {
+  assert.equal(getLocalIsoDate(new Date(2026, 10, 30, 23, 55, 0)), '2026-11-30');
+  assert.equal(getLocalIsoDate(new Date(2026, 0, 5, 0, 5, 0)), '2026-01-05');
+});
 
 test('formatDayMonthShort formats localized Spanish day and month accurately (never hardcoded oct)', () => {
   assert.equal(formatDayMonthShort(new Date(2026, 0, 5)), '5 ene');

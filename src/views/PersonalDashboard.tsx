@@ -1,7 +1,9 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { StatusTag } from '../components/StatusTag';
+import { PdfAttachmentBadge } from '../components/PdfAttachmentBadge';
 import {
+  getLocalIsoDate,
   filterAssignmentsForUser,
   formatDateDMY,
   formatTimeShort,
@@ -69,7 +71,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({ onNavigate
 
   const user = currentUser;
   const userId = user?.id || 1;
-  const todayIso = new Date().toISOString().split('T')[0];
+  const todayIso = getLocalIsoDate();
 
   const [permisoStart, setPermisoStart] = useState(todayIso);
   const [permisoEnd, setPermisoEnd] = useState(todayIso);
@@ -78,6 +80,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({ onNavigate
   const [permisoPdf, setPermisoPdf] = useState<SelectedPdfState | null>(null);
   const [permisoPdfError, setPermisoPdfError] = useState<string | null>(null);
 
+  const [inasistenciaFecha, setInasistenciaFecha] = useState(todayIso);
   const [inasistenciaMotivo, setInasistenciaMotivo] = useState('salud');
   const [inasistenciaObs, setInasistenciaObs] = useState('');
   const [inasistenciaPdf, setInasistenciaPdf] = useState<SelectedPdfState | null>(null);
@@ -86,8 +89,14 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({ onNavigate
   const misRegistros = useMemo(() => {
     return attendances
       .filter(a => a.usuario_id === userId)
-      .sort((a, b) => b.fecha.localeCompare(a.fecha));
+      .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
   }, [attendances, userId]);
+
+  const misPermisos = useMemo(() => {
+    return permissions
+      .filter(p => p.usuario_id === userId)
+      .sort((a, b) => b.fecha_inicio.localeCompare(a.fecha_inicio) || b.id - a.id);
+  }, [permissions, userId]);
 
   const permisosUsados = useMemo(() => {
     return permissions.filter(p => p.usuario_id === userId && p.estado !== 'Rechazado').length;
@@ -296,11 +305,13 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({ onNavigate
     e.preventDefault();
     reportarInasistencia({
       usuario_id: userId,
+      fecha: inasistenciaFecha || todayIso,
       motivo: inasistenciaMotivo,
       observaciones: inasistenciaObs,
       archivo_adjunto: inasistenciaPdf?.payload,
     });
     setShowInasistenciaModal(false);
+    setInasistenciaFecha(todayIso);
     setInasistenciaObs('');
     setInasistenciaPdf(null);
     setInasistenciaPdfError(null);
@@ -505,18 +516,28 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({ onNavigate
                     const presentation = getAttendanceStatusPresentation(reg.estado);
                     return (
                       <tr key={reg.id} className="hover:bg-[#F6F7F5]/60 transition-ui">
-                        <td className="py-3 px-4 font-mono-tabular font-medium text-[#141E19] whitespace-nowrap">
+                        <td className="py-3 px-4 font-mono-tabular font-medium text-[#141E19] whitespace-nowrap align-top">
                           {formatDateDMY(reg.fecha)}
                         </td>
-                        <td className="py-3 px-4 font-mono-tabular text-[#5A6760] whitespace-nowrap">
-                          {formatTimeShort(reg.hora_registro)}
+                        <td className="py-3 px-4 font-mono-tabular text-[#5A6760] align-top">
+                          <div>{formatTimeShort(reg.hora_registro)}</div>
                           {reg.minutos_retraso > 0 && (
                             <span className="block text-[11px] text-amber-700 font-semibold">
                               +{reg.minutos_retraso} min
                             </span>
                           )}
+                          {reg.motivo && (
+                            <div className="font-sans text-[11px] text-[#5A6760] capitalize mt-0.5">
+                              {reg.motivo}
+                            </div>
+                          )}
+                          {reg.archivo_adjunto && (
+                            <div className="font-sans mt-1">
+                              <PdfAttachmentBadge rawAttachment={reg.archivo_adjunto} compact />
+                            </div>
+                          )}
                         </td>
-                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <td className="py-3 px-4 text-right whitespace-nowrap align-top">
                           <StatusTag label={presentation.label} tone={presentation.tone} />
                         </td>
                       </tr>
@@ -534,6 +555,56 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({ onNavigate
           </div>
         </section>
       </div>
+
+      {/* My Permissions & Justifications History */}
+      {misPermisos.length > 0 && (
+        <section className="surface-panel overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#E2E6E2] flex items-center justify-between bg-[#F6F7F5]/60">
+            <h2 className="text-sm font-bold text-[#141E19] flex items-center gap-2">
+              <CalendarCheck className="w-4 h-4 text-[#0C5528]" />
+              <span>Mis solicitudes de permiso</span>
+            </h2>
+            <span className="text-xs font-mono-tabular font-semibold text-[#5A6760]">
+              {misPermisos.length} solicitud(es)
+            </span>
+          </div>
+          <div className="overflow-x-auto text-xs">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="bg-[#F6F7F5] text-[#5A6760] font-semibold border-b border-[#E2E6E2] text-[11px]">
+                  <th className="py-2.5 px-4">Período</th>
+                  <th className="py-2.5 px-4">Motivo y respaldo</th>
+                  <th className="py-2.5 px-4 text-right">Estado</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E6E2]">
+                {misPermisos.map(perm => {
+                  const status = getAttendanceStatusPresentation(perm.estado);
+                  return (
+                    <tr key={perm.id} className="hover:bg-[#F6F7F5]/60 transition-ui">
+                      <td className="py-3 px-4 font-mono-tabular font-medium text-[#141E19] whitespace-nowrap align-top">
+                        {formatDateDMY(perm.fecha_inicio)} – {formatDateDMY(perm.fecha_fin)}
+                      </td>
+                      <td className="py-3 px-4 align-top">
+                        <div className="font-semibold text-[#141E19] capitalize">{perm.motivo}</div>
+                        {perm.observaciones && (
+                          <div className="text-[11px] text-[#5A6760] mt-0.5">{perm.observaciones}</div>
+                        )}
+                        {perm.archivo_adjunto && (
+                          <PdfAttachmentBadge rawAttachment={perm.archivo_adjunto} compact />
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap align-top">
+                        <StatusTag label={status.label} tone={status.tone} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <canvas ref={canvasRef} className="hidden" />
       <input type="file" ref={fileRef} onChange={handleFileScan} accept="image/*" className="hidden" />
@@ -907,7 +978,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({ onNavigate
             <div className="bg-red-700 text-white px-6 py-4 flex items-center justify-between">
               <h3 className="text-sm font-semibold flex items-center gap-2">
                 <XCircle className="w-4 h-4" />
-                <span>Justificar inasistencia de hoy</span>
+                <span>Justificar inasistencia</span>
               </h3>
               <button
                 type="button"
@@ -920,6 +991,20 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({ onNavigate
             </div>
 
             <form onSubmit={handleSendInasistencia} className="p-6 space-y-4 text-xs">
+              <div>
+                <label htmlFor="ina-fecha" className="block font-semibold text-[#141E19] mb-1">
+                  Fecha de la inasistencia
+                </label>
+                <input
+                  id="ina-fecha"
+                  type="date"
+                  value={inasistenciaFecha}
+                  onChange={e => setInasistenciaFecha(e.target.value)}
+                  required
+                  className="w-full p-2.5 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg font-mono-tabular focus:outline-none focus:bg-white focus:border-[#0C5528]"
+                />
+              </div>
+
               <div>
                 <label htmlFor="ina-motivo" className="block font-semibold text-[#141E19] mb-1">
                   Motivo principal

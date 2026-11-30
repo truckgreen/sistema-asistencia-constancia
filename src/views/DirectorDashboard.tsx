@@ -2,7 +2,9 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { Evento } from '../types';
 import { PdfAttachmentBadge } from '../components/PdfAttachmentBadge';
+import { ConfirmApproveModal, PendingApprovalItem } from '../components/ConfirmApproveModal';
 import {
+  getLocalIsoDate,
   formatDayMonthShort,
   formatDateDMY,
   getEventTypeLabel,
@@ -46,11 +48,11 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({ onNavigate
     eliminarEvento,
   } = useApp();
 
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr = useMemo(() => getLocalIsoDate(), []);
   const today = useMemo(() => new Date(), []);
 
   const [manualUser, setManualUser] = useState<string>('');
-  const [manualDate, setManualDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [manualDate, setManualDate] = useState<string>(getLocalIsoDate());
   const [manualTime, setManualTime] = useState<string>('07:30');
 
   const [teacherFilter, setTeacherFilter] = useState<string>('todos');
@@ -58,6 +60,7 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({ onNavigate
 
   const [modalOpen, setModalOpen] = useState<boolean>(false);
   const [selectedEvent, setSelectedEvent] = useState<Evento | null>(null);
+  const [pendingApproval, setPendingApproval] = useState<PendingApprovalItem | null>(null);
   const [eventForm, setEventForm] = useState({
     titulo: '',
     tipo: 'clase' as 'clase' | 'feriado' | 'institucional',
@@ -65,6 +68,16 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({ onNavigate
     fecha_inicio: '',
     fecha_fin: '',
   });
+
+  const handleConfirmApproval = () => {
+    if (!pendingApproval) return;
+    if (pendingApproval.kind === 'justificacion') {
+      aprobarInasistencia(pendingApproval.id);
+    } else {
+      resolverPermiso(pendingApproval.id, 'aprobar');
+    }
+    setPendingApproval(null);
+  };
 
   const registrosHoy = useMemo(
     () => attendances.filter(a => a.fecha === todayStr),
@@ -79,16 +92,23 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({ onNavigate
     [registrosHoy]
   );
   const solicitudesPendientes = useMemo(
-    () => registrosHoy.filter(a => a.estado === 'Inasistencia Reportada'),
-    [registrosHoy]
+    () =>
+      attendances
+        .filter(a => a.estado === 'Inasistencia Reportada')
+        .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id),
+    [attendances]
   );
   const inasistenciasAprobadas = useMemo(
-    () => registrosHoy.filter(a => a.estado === 'Inasistencia Aprobada'),
-    [registrosHoy]
+    () => attendances.filter(a => a.estado === 'Inasistencia Aprobada'),
+    [attendances]
   );
   const inasistenciasRechazadas = useMemo(
-    () => registrosHoy.filter(a => a.estado === 'Inasistencia Rechazada'),
-    [registrosHoy]
+    () => attendances.filter(a => a.estado === 'Inasistencia Rechazada'),
+    [attendances]
+  );
+  const registrosOtrosDiasCount = useMemo(
+    () => attendances.filter(a => a.fecha !== todayStr).length,
+    [attendances, todayStr]
   );
 
   const permisosPendientes = useMemo(
@@ -274,7 +294,7 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({ onNavigate
               {registrosHoy.length}
             </span>
             <span className="text-xs text-[#5A6760] mt-2 block font-mono-tabular">
-              {formatDateDMY(todayStr)}
+              {formatDateDMY(todayStr)} · {registrosOtrosDiasCount} de otros días
             </span>
           </div>
           <Users className="w-5 h-5 text-[#5A6760] shrink-0 mt-0.5" />
@@ -330,12 +350,12 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({ onNavigate
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Operational Queues & Manual Entry (4 cols) */}
         <div className="lg:col-span-4 space-y-5">
-          {/* Justificaciones Pendientes */}
+          {/* Justificaciones Pendientes (todos los días) */}
           <section className="surface-panel overflow-hidden">
             <div className="px-4 py-3 border-b border-[#E2E6E2] flex items-center justify-between bg-[#F6F7F5]/60">
               <h2 className="text-xs font-bold text-[#141E19] flex items-center gap-2">
                 <FileHeart className="w-4 h-4 text-[#DF5C12]" />
-                <span>Justificaciones de hoy</span>
+                <span>Justificaciones pendientes</span>
               </h2>
               <span className="text-xs font-mono-tabular font-semibold text-[#5A6760]">
                 {solicitudesPendientes.length}
@@ -346,18 +366,30 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({ onNavigate
               {solicitudesPendientes.length > 0 ? (
                 solicitudesPendientes.map(solicitud => {
                   const user = users.find(u => u.id === solicitud.usuario_id);
+                  const isToday = solicitud.fecha === todayStr;
                   return (
                     <div
                       key={solicitud.id}
                       className="p-3 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg text-xs space-y-2"
                     >
-                      <div>
-                        <div className="font-semibold text-[#141E19]">
-                          {user ? `${user.apellido}, ${user.nombre}` : `Usuario #${solicitud.usuario_id}`}
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-[#141E19]">
+                            {user ? `${user.apellido}, ${user.nombre}` : `Usuario #${solicitud.usuario_id}`}
+                          </div>
+                          <div className="text-[#5A6760] mt-0.5 capitalize">
+                            Motivo: {solicitud.motivo || 'Sin motivo'}
+                          </div>
                         </div>
-                        <div className="text-[#5A6760] mt-0.5 capitalize">
-                          Motivo: {solicitud.motivo || 'Sin motivo'}
-                        </div>
+                        <span
+                          className={`text-[10px] font-mono-tabular font-semibold px-2 py-0.5 rounded-md border shrink-0 ${
+                            isToday
+                              ? 'bg-emerald-50 border-emerald-200 text-[#0C5528]'
+                              : 'bg-white border-[#E2E6E2] text-[#5A6760]'
+                          }`}
+                        >
+                          {isToday ? `Hoy · ${formatDateDMY(solicitud.fecha)}` : formatDateDMY(solicitud.fecha)}
+                        </span>
                       </div>
                       {solicitud.observaciones && (
                         <p className="text-[11px] text-[#5A6760] italic border-t border-[#E2E6E2] pt-2">
@@ -370,7 +402,18 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({ onNavigate
                       <div className="flex gap-2 pt-1">
                         <button
                           type="button"
-                          onClick={() => aprobarInasistencia(solicitud.id)}
+                          onClick={() =>
+                            setPendingApproval({
+                              kind: 'justificacion',
+                              id: solicitud.id,
+                              personName: user
+                                ? `${user.apellido}, ${user.nombre}`
+                                : `Usuario #${solicitud.usuario_id}`,
+                              dateLabel: formatDateDMY(solicitud.fecha),
+                              motivo: solicitud.motivo || 'Sin motivo',
+                              observaciones: solicitud.observaciones,
+                            })
+                          }
                           className="flex-1 py-1.5 bg-[#0C5528] hover:bg-[#08381B] text-white font-semibold rounded-lg text-xs transition-ui cursor-pointer"
                         >
                           Aprobar
@@ -389,13 +432,13 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({ onNavigate
               ) : (
                 <div className="text-center py-4 text-xs text-[#5A6760]">
                   <CheckCircle2 className="w-5 h-5 text-emerald-700 mx-auto mb-1.5" />
-                  No hay justificaciones pendientes hoy.
+                  No hay justificaciones pendientes.
                 </div>
               )}
 
               <div className="pt-2.5 text-[11px] text-[#5A6760] border-t border-[#E2E6E2] flex items-center justify-between font-mono-tabular">
-                <span>{inasistenciasAprobadas.length} aprobadas hoy</span>
-                <span>{inasistenciasRechazadas.length} rechazadas hoy</span>
+                <span>{inasistenciasAprobadas.length} aprobadas</span>
+                <span>{inasistenciasRechazadas.length} rechazadas</span>
               </div>
             </div>
           </section>
@@ -443,7 +486,18 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({ onNavigate
                       <div className="flex gap-2 pt-1">
                         <button
                           type="button"
-                          onClick={() => resolverPermiso(permiso.id, 'aprobar')}
+                          onClick={() =>
+                            setPendingApproval({
+                              kind: 'permiso',
+                              id: permiso.id,
+                              personName: user
+                                ? `${user.apellido}, ${user.nombre}`
+                                : `Usuario #${permiso.usuario_id}`,
+                              dateLabel: `${formatDateDMY(permiso.fecha_inicio)} – ${formatDateDMY(permiso.fecha_fin)}`,
+                              motivo: permiso.motivo,
+                              observaciones: permiso.observaciones,
+                            })
+                          }
                           className="flex-1 py-1.5 bg-[#0C5528] hover:bg-[#08381B] text-white font-semibold rounded-lg text-xs transition-ui cursor-pointer"
                         >
                           Aprobar
@@ -916,6 +970,12 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({ onNavigate
           </div>
         </div>
       )}
+
+      <ConfirmApproveModal
+        item={pendingApproval}
+        onCancel={() => setPendingApproval(null)}
+        onConfirm={handleConfirmApproval}
+      />
     </div>
   );
 };

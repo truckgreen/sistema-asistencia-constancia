@@ -114,7 +114,11 @@ async function startServer() {
 
       const user = await findUserByIdentifier(identifier);
       if (!user) {
-        return res.status(401).json({ error: 'Usuario o correo no encontrado en la nómina.' });
+        return res.status(401).json({ error: 'Usuario o contraseña incorrecta.' });
+      }
+
+      if (typeof expectedRole === 'string' && VALID_ROLES.has(expectedRole) && user.rol !== expectedRole) {
+        return res.status(401).json({ error: 'Usuario o contraseña incorrecta.' });
       }
 
       if (!user.passwordHash) {
@@ -124,20 +128,7 @@ async function startServer() {
       }
 
       if (!verifyPassword(password.trim(), user.passwordHash)) {
-        return res.status(401).json({ error: 'Contraseña incorrecta. Verifica tus credenciales.' });
-      }
-
-      if (typeof expectedRole === 'string' && VALID_ROLES.has(expectedRole) && user.rol !== expectedRole) {
-        const roleLabels: Record<string, string> = {
-          directivo: 'Dirección',
-          personal: 'Profesor',
-          administrativo: 'Administrativo',
-          obrero: 'Obrero',
-        };
-        return res.status(409).json({
-          error: `Esta cuenta pertenece al área de ${roleLabels[user.rol] || user.rol}. Selecciona esa pestaña para ingresar.`,
-          suggestedRole: user.rol,
-        });
+        return res.status(401).json({ error: 'Usuario o contraseña incorrecta.' });
       }
 
       const token = signSessionToken({
@@ -688,6 +679,11 @@ async function startServer() {
 
   app.post('/api/system/reset', requireAuth, requireDirectivo, async (req: AuthRequest, res) => {
     try {
+      if (req.body?.confirm !== 'RESET_OPERATIONAL_DATA') {
+        return res.status(400).json({
+          error: 'Acción bloqueada: se requiere confirmación explícita para restablecer registros.',
+        });
+      }
       await resetOperationalData();
 
       const originClientId = getOriginClientId(req);

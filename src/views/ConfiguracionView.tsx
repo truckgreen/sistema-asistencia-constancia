@@ -152,7 +152,7 @@ export const ConfiguracionView: React.FC = () => {
               className="px-3.5 py-2 border border-[#E2E6E2] text-[#5A6760] hover:bg-[#F6F7F5] hover:text-[#141E19] rounded-lg font-semibold inline-flex items-center gap-1.5 transition-ui cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Restaurar valores</span>
+              <span>Restaurar parámetros</span>
             </button>
 
             <button
@@ -163,6 +163,9 @@ export const ConfiguracionView: React.FC = () => {
               <span>Guardar parámetros</span>
             </button>
           </div>
+          <p className="text-[11px] text-[#5A6760]">
+            Restaurar parámetros únicamente restablece la hora oficial, días hábiles y límite de permisos; no elimina asistencias ni justificaciones registradas.
+          </p>
         </form>
       </section>
     </div>

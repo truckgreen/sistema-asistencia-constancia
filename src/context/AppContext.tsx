@@ -14,6 +14,7 @@ import {
   RolUsuario,
 } from '../types';
 import { DEFAULT_SYSTEM_CONFIG } from '../config/systemConfig';
+import { getLocalIsoDate } from '../utils/formatters';
 
 interface AppContextType {
   currentUser: Usuario | null;
@@ -38,7 +39,6 @@ interface AppContextType {
     ok: boolean;
     message: string;
     user?: Usuario;
-    suggestedRole?: RolUsuario;
   }>;
   loginWithGoogle: () => Promise<{ ok: boolean; message: string }>;
   logout: () => Promise<void>;
@@ -48,7 +48,7 @@ interface AppContextType {
   // Asistencias & QR
   registrarAsistencia: (usuarioId: number, forzarNuevo?: boolean) => { ok: boolean; message: string; estado?: string; hora?: string; yaRegistrado?: boolean };
   registrarAsistenciaManual: (usuarioId: number, fecha: string, hora: string) => { ok: boolean; message: string };
-  reportarInasistencia: (data: { usuario_id: number; motivo: string; observaciones?: string; archivo_adjunto?: string }) => void;
+  reportarInasistencia: (data: { usuario_id: number; fecha?: string; motivo: string; observaciones?: string; archivo_adjunto?: string }) => void;
   aprobarInasistencia: (asistenciaId: number) => void;
   rechazarInasistencia: (asistenciaId: number) => void;
 
@@ -473,7 +473,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     identifier: string,
     password: string,
     expectedRole?: RolUsuario
-  ): Promise<{ ok: boolean; message: string; user?: Usuario; suggestedRole?: RolUsuario }> => {
+  ): Promise<{ ok: boolean; message: string; user?: Usuario }> => {
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -491,7 +491,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return {
           ok: false,
           message: json.error || `No se pudo iniciar sesión (${res.status}).`,
-          suggestedRole: json.suggestedRole,
         };
       }
 
@@ -600,7 +599,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const registrarAsistencia = (usuarioId: number, forzarNuevo = false) => {
     const today = new Date();
-    const fecha = today.toISOString().split('T')[0];
+    const fecha = getLocalIsoDate(today);
     const hours = String(today.getHours()).padStart(2, '0');
     const minutes = String(today.getMinutes()).padStart(2, '0');
     const currentTimeStr = `${hours}:${minutes}`;
@@ -637,6 +636,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const tempId = Date.now();
     const isoNow = today.toISOString();
+    const prevSnapshot = attendances;
     const nuevaAsistencia: AsistenciaDiaria = {
       id: tempId,
       usuario_id: usuarioId,
@@ -665,7 +665,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setAttendances(prev => prev.map(a => (a.id === tempId ? res.attendance : a)));
         }
       })
-      .catch(err => setNotification(err.message || 'Error al sincronizar asistencia.', 'danger'));
+      .catch(err => {
+        setAttendances(prevSnapshot);
+        setNotification(err.message || 'Error al sincronizar asistencia.', 'danger');
+      });
 
     const msg = minutos_retraso > 0
       ? `Asistencia de ${usuario.nombre} ${usuario.apellido} registrada: Tarde (+${minutos_retraso} min).`
@@ -735,7 +738,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setAttendances(prev => prev.map(a => (a.id === tempId ? res.attendance : a)));
         }
       })
-      .catch(err => setNotification(err.message || 'Error al guardar asistencia manual.', 'danger'));
+      .catch(err => {
+        setAttendances(prev => prev.filter(a => a.id !== tempId));
+        setNotification(err.message || 'Error al guardar asistencia manual.', 'danger');
+      });
 
     setNotification(`Asistencia manual de ${usuario.nombre} ${usuario.apellido} registrada correctamente.`, 'success');
     return { ok: true, message: 'Registrado con éxito' };
@@ -743,11 +749,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const reportarInasistencia = (data: {
     usuario_id: number;
+    fecha?: string;
     motivo: string;
     observaciones?: string;
     archivo_adjunto?: string;
   }) => {
-    const today = new Date().toISOString().split('T')[0];
+    const targetDate = data.fecha?.trim() || getLocalIsoDate();
     const nowIso = new Date().toISOString();
     const user = users.find(u => u.id === data.usuario_id);
     const tempId = Date.now();
@@ -755,7 +762,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const nueva: AsistenciaDiaria = {
       id: tempId,
       usuario_id: data.usuario_id,
-      fecha: today,
+      fecha: targetDate,
       hora_registro: nowIso,
       estado: 'Inasistencia Reportada',
       minutos_retraso: 0,
@@ -769,7 +776,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       method: 'POST',
       body: JSON.stringify({
         usuario_id: data.usuario_id,
-        fecha: today,
+        fecha: targetDate,
         hora_registro: nowIso,
         motivo: data.motivo,
         observaciones: data.observaciones,
@@ -781,30 +788,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setAttendances(prev => prev.map(a => (a.id === tempId ? res.attendance : a)));
         }
       })
-      .catch(err => setNotification(err.message || 'Error al enviar justificativo.', 'danger'));
+      .catch(err => {
+        setAttendances(prev => prev.filter(a => a.id !== tempId));
+        setNotification(err.message || 'Error al enviar justificativo.', 'danger');
+      });
 
     setNotification(`Inasistencia de ${user?.nombre} ${user?.apellido} enviada a revisión.`, 'info');
   };
 
   const aprobarInasistencia = (asistenciaId: number) => {
+    const prevSnapshot = attendances;
     setAttendances(prev =>
       prev.map(a => (a.id === asistenciaId ? { ...a, estado: 'Inasistencia Aprobada' } : a))
     );
     apiFetch(`/api/attendances/${asistenciaId}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ estado: 'Inasistencia Aprobada' }),
-    }).catch(err => setNotification(err.message || 'Error al aprobar justificativo.', 'danger'));
+    }).catch(err => {
+      setAttendances(prevSnapshot);
+      setNotification(err.message || 'Error al aprobar justificativo.', 'danger');
+    });
     setNotification('Justificativo aprobado satisfactoriamente.', 'success');
   };
 
   const rechazarInasistencia = (asistenciaId: number) => {
+    const prevSnapshot = attendances;
     setAttendances(prev =>
       prev.map(a => (a.id === asistenciaId ? { ...a, estado: 'Inasistencia Rechazada' } : a))
     );
     apiFetch(`/api/attendances/${asistenciaId}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ estado: 'Inasistencia Rechazada' }),
-    }).catch(err => setNotification(err.message || 'Error al rechazar justificativo.', 'danger'));
+    }).catch(err => {
+      setAttendances(prevSnapshot);
+      setNotification(err.message || 'Error al rechazar justificativo.', 'danger');
+    });
     setNotification('Justificativo rechazado.', 'warning');
   };
 
@@ -851,7 +869,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setPermissions(prev => prev.map(p => (p.id === tempId ? res.permission : p)));
         }
       })
-      .catch(err => setNotification(err.message || 'Error al registrar permiso.', 'danger'));
+      .catch(err => {
+        setPermissions(prev => prev.filter(p => p.id !== tempId));
+        setNotification(err.message || 'Error al registrar permiso.', 'danger');
+      });
 
     setNotification('Solicitud de permiso enviada a la Dirección.', 'success');
     return { ok: true, message: 'Solicitud registrada' };
@@ -859,13 +880,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resolverPermiso = (permisoId: number, accion: 'aprobar' | 'rechazar') => {
     const nuevoEstado = accion === 'aprobar' ? 'Aprobado' : 'Rechazado';
+    const prevSnapshot = permissions;
     setPermissions(prev =>
       prev.map(p => (p.id === permisoId ? { ...p, estado: nuevoEstado } : p))
     );
     apiFetch(`/api/permissions/${permisoId}`, {
       method: 'PATCH',
       body: JSON.stringify({ estado: nuevoEstado }),
-    }).catch(err => setNotification(err.message || 'Error al actualizar permiso.', 'danger'));
+    }).catch(err => {
+      setPermissions(prevSnapshot);
+      setNotification(err.message || 'Error al actualizar permiso.', 'danger');
+    });
     setNotification(
       accion === 'aprobar' ? 'Permiso aprobado con éxito.' : 'Permiso rechazado.',
       accion === 'aprobar' ? 'success' : 'info'
@@ -1130,18 +1155,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const resetToDefaults = () => {
-    setEvents([]);
-    setAttendances([]);
-    setConfig(DEFAULT_SYSTEM_CONFIG);
-    setPersonalSchedules([]);
-    setTemplates([]);
-    setAssignments([]);
-    setClasses([]);
-    setPermissions([]);
-    apiFetch('/api/system/reset', { method: 'POST' }).catch(err =>
-      setNotification(err.message || 'Error al restablecer datos.', 'danger')
-    );
-    setNotification('Registros operacionales restablecidos en la base de datos.', 'info');
+    const defaults = {
+      hora_entrada_oficial: DEFAULT_SYSTEM_CONFIG.hora_entrada_oficial,
+      hora_salida_oficial: DEFAULT_SYSTEM_CONFIG.hora_salida_oficial,
+      dias_laborables: DEFAULT_SYSTEM_CONFIG.dias_laborables,
+      limite_permisos: DEFAULT_SYSTEM_CONFIG.limite_permisos,
+    };
+    setConfig(prev => ({ ...prev, ...defaults }));
+    apiFetch('/api/config', {
+      method: 'PATCH',
+      body: JSON.stringify(defaults),
+    })
+      .then(res => {
+        if (res.config) setConfig(res.config);
+      })
+      .catch(err => setNotification(err.message || 'Error al restaurar parámetros.', 'danger'));
+    setNotification('Parámetros de jornada restaurados sin alterar los registros existentes.', 'info');
   };
 
   return (

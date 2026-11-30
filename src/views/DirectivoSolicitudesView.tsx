@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { StatusTag } from '../components/StatusTag';
 import { PdfAttachmentBadge } from '../components/PdfAttachmentBadge';
+import { ConfirmApproveModal, PendingApprovalItem } from '../components/ConfirmApproveModal';
 import { formatDateDMY, getAttendanceStatusPresentation } from '../utils/formatters';
 import {
   ArrowLeft,
@@ -30,44 +31,59 @@ export const DirectivoSolicitudesView: React.FC<DirectivoSolicitudesViewProps> =
 
   const [tipoFiltro, setTipoFiltro] = useState<'todos' | 'justificaciones' | 'permisos'>('todos');
   const [estadoFiltro, setEstadoFiltro] = useState<string>('todos');
+  const [pendingApproval, setPendingApproval] = useState<PendingApprovalItem | null>(null);
+
+  const handleConfirmApproval = () => {
+    if (!pendingApproval) return;
+    if (pendingApproval.kind === 'justificacion') {
+      aprobarInasistencia(pendingApproval.id);
+    } else {
+      resolverPermiso(pendingApproval.id, 'aprobar');
+    }
+    setPendingApproval(null);
+  };
 
   const justificaciones = useMemo(() => {
-    return attendances.filter(a => {
-      const isJust = [
-        'Inasistencia Reportada',
-        'Inasistencia Aprobada',
-        'Inasistencia Rechazada',
-        'Ausente',
-      ].includes(a.estado);
+    return attendances
+      .filter(a => {
+        const isJust = [
+          'Inasistencia Reportada',
+          'Inasistencia Aprobada',
+          'Inasistencia Rechazada',
+          'Ausente',
+        ].includes(a.estado);
 
-      if (!isJust) return false;
+        if (!isJust) return false;
 
-      if (estadoFiltro === 'Pendiente' || estadoFiltro === 'Inasistencia Reportada') {
-        return a.estado === 'Inasistencia Reportada';
-      }
-      if (estadoFiltro === 'Aprobado') {
-        return a.estado === 'Inasistencia Aprobada';
-      }
-      if (estadoFiltro === 'Rechazado') {
-        return a.estado === 'Inasistencia Rechazada';
-      }
-      return true;
-    });
+        if (estadoFiltro === 'Pendiente' || estadoFiltro === 'Inasistencia Reportada') {
+          return a.estado === 'Inasistencia Reportada';
+        }
+        if (estadoFiltro === 'Aprobado') {
+          return a.estado === 'Inasistencia Aprobada';
+        }
+        if (estadoFiltro === 'Rechazado') {
+          return a.estado === 'Inasistencia Rechazada';
+        }
+        return true;
+      })
+      .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
   }, [attendances, estadoFiltro]);
 
   const permisosFiltrados = useMemo(() => {
-    return permissions.filter(p => {
-      if (estadoFiltro === 'Pendiente' || estadoFiltro === 'Inasistencia Reportada') {
-        return p.estado === 'Pendiente';
-      }
-      if (estadoFiltro === 'Aprobado') {
-        return p.estado === 'Aprobado';
-      }
-      if (estadoFiltro === 'Rechazado') {
-        return p.estado === 'Rechazado';
-      }
-      return true;
-    });
+    return permissions
+      .filter(p => {
+        if (estadoFiltro === 'Pendiente' || estadoFiltro === 'Inasistencia Reportada') {
+          return p.estado === 'Pendiente';
+        }
+        if (estadoFiltro === 'Aprobado') {
+          return p.estado === 'Aprobado';
+        }
+        if (estadoFiltro === 'Rechazado') {
+          return p.estado === 'Rechazado';
+        }
+        return true;
+      })
+      .sort((a, b) => b.fecha_inicio.localeCompare(a.fecha_inicio) || b.id - a.id);
   }, [permissions, estadoFiltro]);
 
   return (
@@ -191,7 +207,18 @@ export const DirectivoSolicitudesView: React.FC<DirectivoSolicitudesViewProps> =
                             <div className="inline-flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => aprobarInasistencia(item.id)}
+                                onClick={() =>
+                                  setPendingApproval({
+                                    kind: 'justificacion',
+                                    id: item.id,
+                                    personName: user
+                                      ? `${user.apellido}, ${user.nombre}`
+                                      : `Usuario #${item.usuario_id}`,
+                                    dateLabel: formatDateDMY(item.fecha),
+                                    motivo: item.motivo || 'Sin motivo',
+                                    observaciones: item.observaciones,
+                                  })
+                                }
                                 className="px-2.5 py-1.5 bg-[#0C5528] hover:bg-[#08381B] text-white font-semibold rounded-lg text-xs transition-ui cursor-pointer inline-flex items-center gap-1"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -289,7 +316,18 @@ export const DirectivoSolicitudesView: React.FC<DirectivoSolicitudesViewProps> =
                             <div className="inline-flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => resolverPermiso(permiso.id, 'aprobar')}
+                                onClick={() =>
+                                  setPendingApproval({
+                                    kind: 'permiso',
+                                    id: permiso.id,
+                                    personName: user
+                                      ? `${user.apellido}, ${user.nombre}`
+                                      : `Usuario #${permiso.usuario_id}`,
+                                    dateLabel: `${formatDateDMY(permiso.fecha_inicio)} – ${formatDateDMY(permiso.fecha_fin)}`,
+                                    motivo: permiso.motivo,
+                                    observaciones: permiso.observaciones,
+                                  })
+                                }
                                 className="px-2.5 py-1.5 bg-[#0C5528] hover:bg-[#08381B] text-white font-semibold rounded-lg text-xs transition-ui cursor-pointer inline-flex items-center gap-1"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -323,6 +361,12 @@ export const DirectivoSolicitudesView: React.FC<DirectivoSolicitudesViewProps> =
           </div>
         </section>
       )}
+
+      <ConfirmApproveModal
+        item={pendingApproval}
+        onCancel={() => setPendingApproval(null)}
+        onConfirm={handleConfirmApproval}
+      />
     </div>
   );
 };
