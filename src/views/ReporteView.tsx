@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { AsistenciaDiaria } from '../types';
 import { StatusTag } from '../components/StatusTag';
+import { PdfAttachmentBadge } from '../components/PdfAttachmentBadge';
 import {
   formatDateDMY,
   formatTimeShort,
@@ -14,7 +15,6 @@ import {
   Printer,
   Clock,
   FileHeart,
-  Paperclip,
   Search,
   Eye,
   X,
@@ -394,12 +394,11 @@ export const ReporteView: React.FC<ReporteViewProps> = ({
               </div>
 
               {selectedJustification.archivo_adjunto && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-amber-950 font-medium">
-                    <Paperclip className="w-4 h-4 text-amber-700" />
-                    <span>{selectedJustification.archivo_adjunto}</span>
+                <div className="p-3 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg space-y-1">
+                  <span className="block text-[11px] font-medium text-[#5A6760]">
+                    Justificante adjunto (PDF)
                   </span>
-                  <span className="text-[11px] font-semibold text-amber-900">Adjunto</span>
+                  <PdfAttachmentBadge rawAttachment={selectedJustification.archivo_adjunto} />
                 </div>
               )}
 

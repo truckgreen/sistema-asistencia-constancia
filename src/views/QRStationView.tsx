@@ -442,21 +442,62 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
 
       {/* Main 2-Column Station Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Optical Camera Chamber + Station Printable QR (7 cols) */}
+        {/* Left: Larger Station QR Stand + Compact Optical Camera Chamber (7 cols) */}
         <div className="lg:col-span-7 space-y-5">
-          {/* Dark Optical Scanner Chamber */}
-          <section className="bg-[#0B1215] text-white rounded-xl p-5 border border-slate-800 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Station QR Stand — Larger & Primary */}
+          <section className="surface-panel p-6 flex flex-col sm:flex-row items-center gap-6">
+            <div className="p-4 bg-[#F6F7F5] rounded-2xl border-2 border-[#E2E6E2] shrink-0 text-center shadow-xs">
+              {stationQRUrl ? (
+                <img
+                  src={stationQRUrl}
+                  alt="QR Portería La Constancia"
+                  data-testid="station-qr-image"
+                  className="w-56 h-56 sm:w-64 sm:h-64 object-contain mx-auto"
+                />
+              ) : (
+                <div className="w-56 h-56 sm:w-64 sm:h-64 flex items-center justify-center text-[#5A6760] text-xs">
+                  Generando QR...
+                </div>
+              )}
+            </div>
+            <div className="space-y-3 text-center sm:text-left">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-[#0C5528]">
+                <QrCode className="w-3.5 h-3.5" />
+                <span>Punto de escaneo principal</span>
+              </div>
+              <h2 className="text-lg font-bold text-[#141E19] leading-snug">
+                Código QR institucional de portería
+              </h2>
+              <p className="text-xs text-[#5A6760] leading-relaxed">
+                Imprime o mantén visible este código en recepción para que el personal registre su llegada desde su dispositivo al ingresar.
+              </p>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2.5 bg-[#0C5528] hover:bg-[#08381B] text-white font-semibold text-xs rounded-lg inline-flex items-center gap-2 transition-ui cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5 text-amber-300" />
+                <span>Imprimir QR de portería</span>
+              </button>
+            </div>
+          </section>
+
+          {/* Compact Dark Optical Scanner Chamber */}
+          <section
+            data-testid="optical-scanner-card"
+            className="bg-[#0B1215] text-white rounded-xl p-4 border border-slate-800 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
-                  <ScanLine className="w-4 h-4" />
+                <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+                  <ScanLine className="w-3.5 h-3.5" />
                 </div>
                 <div>
-                  <h2 className="text-sm font-semibold text-white leading-tight">
+                  <h2 className="text-xs font-semibold text-white leading-tight">
                     Escáner óptico de códigos QR
                   </h2>
-                  <p className="text-xs text-slate-400">
-                    Lee carnets del personal o el código QR de portería en tiempo real
+                  <p className="text-[11px] text-slate-400">
+                    Lector auxiliar de carnets del personal en tiempo real
                   </p>
                 </div>
               </div>
@@ -466,7 +507,7 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
                   <button
                     type="button"
                     onClick={toggleCameraFacing}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition-ui cursor-pointer whitespace-nowrap"
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium transition-ui cursor-pointer whitespace-nowrap"
                   >
                     Voltear cámara
                   </button>
@@ -474,7 +515,7 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-ui cursor-pointer border border-slate-700 whitespace-nowrap"
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1.5 transition-ui cursor-pointer border border-slate-700 whitespace-nowrap"
                 >
                   <UploadCloud className="w-3.5 h-3.5 text-amber-300" />
                   <span>Subir foto QR</span>
@@ -482,7 +523,10 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
               </div>
             </div>
 
-            <div className="relative w-full h-72 bg-[#05080A] rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center">
+            <div
+              data-testid="optical-scanner-viewport"
+              className="relative w-full h-40 sm:h-44 bg-[#05080A] rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center"
+            >
               <video
                 ref={videoRef}
                 className={`w-full h-full object-cover ${isCameraActive ? 'block' : 'hidden'}`}
@@ -492,22 +536,22 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
               />
 
               {!isCameraActive && (
-                <div className="text-center p-6 space-y-3 z-10">
-                  <div className="w-12 h-12 rounded-xl bg-slate-800/90 border border-slate-700 text-emerald-400 flex items-center justify-center mx-auto">
-                    <Camera className="w-6 h-6" />
+                <div className="text-center p-4 space-y-2 z-10">
+                  <div className="w-9 h-9 rounded-lg bg-slate-800/90 border border-slate-700 text-emerald-400 flex items-center justify-center mx-auto">
+                    <Camera className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-white">Cámara lista para escanear</h3>
-                    <p className="text-xs text-slate-400 max-w-xs mx-auto mt-1">
-                      Activa la cámara para leer carnets de llegada al instante.
+                    <h3 className="text-xs font-semibold text-white">Cámara lista para escanear</h3>
+                    <p className="text-[11px] text-slate-400 max-w-xs mx-auto mt-0.5">
+                      Activa la cámara para leer carnets al instante.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={startCamera}
-                    className="py-2 px-4 bg-[#0C5528] hover:bg-[#08381B] text-white font-semibold rounded-lg text-xs transition-ui cursor-pointer inline-flex items-center gap-2"
+                    className="py-1.5 px-3.5 bg-[#0C5528] hover:bg-[#08381B] text-white font-semibold rounded-lg text-xs transition-ui cursor-pointer inline-flex items-center gap-1.5"
                   >
-                    <Camera className="w-4 h-4 text-amber-300" />
+                    <Camera className="w-3.5 h-3.5 text-amber-300" />
                     <span>Activar cámara de portería</span>
                   </button>
                 </div>
@@ -515,17 +559,17 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
 
               {isCameraActive && (
                 <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                  <div className="w-48 h-48 border-2 border-emerald-400 rounded-xl relative overflow-hidden flex items-center justify-center">
+                  <div className="w-32 h-32 border-2 border-emerald-400 rounded-xl relative overflow-hidden flex items-center justify-center">
                     {!isScanningCooldown && (
                       <div
                         aria-hidden="true"
-                        className="absolute left-1.5 right-1.5 top-2 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-qr-sweep"
+                        className="absolute left-1.5 right-1.5 top-1.5 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-qr-sweep"
                       />
                     )}
                     {isScanningCooldown && (
                       <div className="absolute inset-0 bg-emerald-950/85 flex flex-col items-center justify-center p-2 text-center rounded-xl animate-modal-pop">
-                        <CheckCircle2 className="w-7 h-7 text-emerald-400 mb-1" />
-                        <span className="text-xs font-semibold text-white">QR procesado</span>
+                        <CheckCircle2 className="w-6 h-6 text-emerald-400 mb-1" />
+                        <span className="text-[11px] font-semibold text-white">QR procesado</span>
                       </div>
                     )}
                   </div>
@@ -536,7 +580,7 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
                 <button
                   type="button"
                   onClick={stopCamera}
-                  className="absolute top-3 right-3 px-2.5 py-1.5 rounded-lg bg-black/70 hover:bg-black text-white text-xs font-semibold inline-flex items-center gap-1 transition-ui cursor-pointer"
+                  className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/70 hover:bg-black text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-ui cursor-pointer"
                 >
                   <CameraOff className="w-3.5 h-3.5 text-red-400" />
                   <span>Detener</span>
@@ -545,7 +589,7 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
             </div>
 
             {cameraError && (
-              <div className="p-3 bg-red-950/60 border border-red-800 text-red-200 text-xs rounded-lg flex items-center gap-2">
+              <div className="p-2.5 bg-red-950/60 border border-red-800 text-red-200 text-xs rounded-lg flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
                 <span>{cameraError}</span>
               </div>
@@ -557,39 +601,6 @@ export const QRStationView: React.FC<QRStationViewProps> = ({ onNavigate }) => {
                 <span>Confirma con sonido al validar</span>
               </span>
               <span>Compatible con teléfonos, tablets y cámaras web</span>
-            </div>
-          </section>
-
-          {/* Station QR Stand */}
-          <section className="surface-panel p-5 flex flex-col sm:flex-row items-center gap-5">
-            <div className="p-3 bg-[#F6F7F5] rounded-xl border border-[#E2E6E2] shrink-0 text-center">
-              {stationQRUrl ? (
-                <img
-                  src={stationQRUrl}
-                  alt="QR Portería La Constancia"
-                  className="w-36 h-36 object-contain mx-auto"
-                />
-              ) : (
-                <div className="w-36 h-36 flex items-center justify-center text-[#5A6760] text-xs">
-                  Generando QR...
-                </div>
-              )}
-            </div>
-            <div className="space-y-2 text-center sm:text-left">
-              <h2 className="text-sm font-bold text-[#141E19]">
-                Código QR institucional de portería
-              </h2>
-              <p className="text-xs text-[#5A6760] leading-relaxed">
-                Imprime o mantén visible este código en recepción para que el personal registre su llegada desde su dispositivo.
-              </p>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-3.5 py-2 bg-white hover:bg-[#F6F7F5] text-[#141E19] border border-[#E2E6E2] font-semibold text-xs rounded-lg inline-flex items-center gap-1.5 transition-ui cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5 text-[#5A6760]" />
-                <span>Imprimir QR de portería</span>
-              </button>
             </div>
           </section>
         </div>

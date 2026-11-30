@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { INSTITUTION_CONFIG } from '../config/systemConfig';
 import { RolUsuario } from '../types';
-import campusPhoto from '../assets/images/image.png';
+import campusPhoto from '../assets/images/campus_editorial_courtyard_1795991305396.jpg';
 import {
   GraduationCap,
   User,

@@ -3,9 +3,10 @@ import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type AuthRequest, requireAuth, requireDirectivo } from './src/middleware/auth.ts';
+import { type AuthRequest, requireAuth, requireDirectivo, requireReviewRole } from './src/middleware/auth.ts';
 import { signSessionToken, verifyPassword } from './src/lib/security.ts';
 import { realtimeHub } from './src/lib/realtime.ts';
+import { validateServerPdfAttachment } from './src/utils/attachments.ts';
 import {
   claimInitialAdmin,
   createAssignmentRecord,
@@ -37,6 +38,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const VALID_ROLES = new Set(['directivo', 'personal', 'administrativo', 'obrero']);
+const VALID_ASSIGNMENT_ROLES = new Set(['general', 'directivo', 'personal', 'administrativo', 'obrero']);
 
 function getOriginClientId(req: express.Request): string | undefined {
   const val = req.headers['x-client-id'];
@@ -441,6 +443,11 @@ async function startServer() {
       if (req.authUser!.rol !== 'directivo' && targetUserId !== req.authUser!.id) {
         return res.status(403).json({ error: 'No puedes reportar inasistencia para otro funcionario.' });
       }
+      const pdfValidation = validateServerPdfAttachment(archivo_adjunto);
+      if (pdfValidation.ok === false) {
+        return res.status(400).json({ error: pdfValidation.error });
+      }
+
       const attendance = await upsertAttendanceRecord({
         usuario_id: targetUserId,
         fecha: String(fecha),
@@ -450,11 +457,11 @@ async function startServer() {
         registrada_manualmente: false,
         motivo: typeof motivo === 'string' ? motivo : undefined,
         observaciones: typeof observaciones === 'string' ? observaciones : undefined,
-        archivo_adjunto: typeof archivo_adjunto === 'string' ? archivo_adjunto : undefined,
+        archivo_adjunto: pdfValidation.value,
       });
 
       const originClientId = getOriginClientId(req);
-      realtimeHub.broadcastDirectivoAndUser(
+      realtimeHub.broadcastReviewersAndUser(
         targetUserId,
         { type: 'attendance:upserted', data: { attendance } },
         originClientId
@@ -466,7 +473,7 @@ async function startServer() {
     }
   });
 
-  app.patch('/api/attendances/:id/status', requireAuth, requireDirectivo, async (req: AuthRequest, res) => {
+  app.patch('/api/attendances/:id/status', requireAuth, requireReviewRole, async (req: AuthRequest, res) => {
     try {
       const id = Number(req.params.id);
       const { estado } = req.body || {};
@@ -477,7 +484,7 @@ async function startServer() {
       if (!updated) return res.status(404).json({ error: 'Registro no encontrado.' });
 
       const originClientId = getOriginClientId(req);
-      realtimeHub.broadcastDirectivoAndUser(
+      realtimeHub.broadcastReviewersAndUser(
         updated.usuario_id,
         { type: 'attendance:status', data: { id: updated.id, estado: updated.estado } },
         originClientId
@@ -500,17 +507,22 @@ async function startServer() {
       if (req.authUser!.rol !== 'directivo' && targetUserId !== req.authUser!.id) {
         return res.status(403).json({ error: 'No puedes solicitar permisos para otro funcionario.' });
       }
+      const pdfValidation = validateServerPdfAttachment(archivo_adjunto);
+      if (pdfValidation.ok === false) {
+        return res.status(400).json({ error: pdfValidation.error });
+      }
+
       const permission = await createPermissionRecord({
         usuario_id: targetUserId,
         fecha_inicio: String(fecha_inicio),
         fecha_fin: String(fecha_fin),
         motivo: String(motivo),
         observaciones: typeof observaciones === 'string' ? observaciones : undefined,
-        archivo_adjunto: typeof archivo_adjunto === 'string' ? archivo_adjunto : undefined,
+        archivo_adjunto: pdfValidation.value,
       });
 
       const originClientId = getOriginClientId(req);
-      realtimeHub.broadcastDirectivoAndUser(
+      realtimeHub.broadcastReviewersAndUser(
         targetUserId,
         { type: 'permission:created', data: { permission } },
         originClientId
@@ -522,7 +534,7 @@ async function startServer() {
     }
   });
 
-  app.patch('/api/permissions/:id', requireAuth, requireDirectivo, async (req: AuthRequest, res) => {
+  app.patch('/api/permissions/:id', requireAuth, requireReviewRole, async (req: AuthRequest, res) => {
     try {
       const id = Number(req.params.id);
       const { estado } = req.body || {};
@@ -533,7 +545,7 @@ async function startServer() {
       if (!updated) return res.status(404).json({ error: 'Permiso no encontrado.' });
 
       const originClientId = getOriginClientId(req);
-      realtimeHub.broadcastDirectivoAndUser(
+      realtimeHub.broadcastReviewersAndUser(
         updated.usuario_id,
         { type: 'permission:updated', data: { id: updated.id, estado: updated.estado } },
         originClientId
@@ -630,7 +642,23 @@ async function startServer() {
 
   app.post('/api/assignments', requireAuth, requireDirectivo, async (req: AuthRequest, res) => {
     try {
-      const assignment = await createAssignmentRecord(req.body || {});
+      const body = req.body || {};
+      const plantillaId = Number(body.plantilla_id);
+      if (!Number.isInteger(plantillaId) || plantillaId <= 0 || typeof body.fecha_inicio !== 'string' || !body.fecha_inicio) {
+        return res.status(400).json({ error: 'Plantilla y fecha de inicio son obligatorias.' });
+      }
+      const safeRol =
+        typeof body.rol === 'string' && VALID_ASSIGNMENT_ROLES.has(body.rol) ? body.rol : null;
+
+      const assignment = await createAssignmentRecord({
+        plantilla_id: plantillaId,
+        usuario_id: typeof body.usuario_id === 'number' ? body.usuario_id : null,
+        rol: safeRol,
+        departamento: typeof body.departamento === 'string' ? body.departamento : null,
+        fecha_inicio: body.fecha_inicio,
+        fecha_fin: typeof body.fecha_fin === 'string' && body.fecha_fin ? body.fecha_fin : null,
+        prioridad: typeof body.prioridad === 'number' ? body.prioridad : 10,
+      });
 
       const originClientId = getOriginClientId(req);
       realtimeHub.broadcastAll({ type: 'assignment:created', data: { assignment } }, originClientId);

@@ -10,7 +10,6 @@ import {
   Users,
   CheckCircle2,
   Inbox,
-  FileHeart,
   FileSpreadsheet,
   Settings,
   UserCheck,
@@ -51,6 +50,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [logoError, setLogoError] = useState(false);
 
   const isDirectivo = currentUser?.rol === 'directivo';
+  const canReviewSolicitudes = isDirectivo || currentUser?.rol === 'administrativo';
 
   const handleNav = (view: string, params?: any) => {
     onNavigate(view, params);
@@ -123,14 +123,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               match: () => currentView === 'solicitudes',
             },
             {
-              id: 'reporte-inasistencias',
-              label: 'Inasistencias',
-              view: 'reporte',
-              params: { tipo_registro: 'inasistencias' },
-              icon: FileHeart,
-              match: () => currentView === 'reporte' && currentTipoRegistro === 'inasistencias',
-            },
-            {
               id: 'reporte-todos',
               label: 'Libro completo',
               view: 'reporte',
@@ -173,6 +165,17 @@ export const Navbar: React.FC<NavbarProps> = ({
               icon: CalendarRange,
               match: () => currentView === 'personal_horario',
             },
+            ...(canReviewSolicitudes
+              ? [
+                  {
+                    id: 'solicitudes-admin',
+                    label: 'Solicitudes y permisos',
+                    view: 'solicitudes',
+                    icon: Inbox,
+                    match: () => currentView === 'solicitudes',
+                  },
+                ]
+              : []),
           ],
         },
       ];
@@ -189,7 +192,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="w-9 h-9 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
             {!logoError ? (
               <img
-                src="/img/logoo.png"
+                src="/img/logo.png"
                 alt={`Escudo ${INSTITUTION_CONFIG.shortName}`}
                 referrerPolicy="no-referrer"
                 onError={() => setLogoError(true)}

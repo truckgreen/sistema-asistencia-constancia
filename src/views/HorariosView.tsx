@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { getRoleDisplayLabel, formatDateDMY } from '../utils/formatters';
+import { getRoleDisplayLabel, formatDateDMY, getAssignmentScopeLabel } from '../utils/formatters';
 import {
   Clock,
   BookOpen,
@@ -128,7 +128,7 @@ export const HorariosView: React.FC<HorariosViewProps> = ({ initialUsuarioId }) 
   });
 
   const [assignTemplateId, setAssignTemplateId] = useState<number>(templates[0]?.id || 0);
-  const [assignTargetType, setAssignTargetType] = useState<'rol' | 'departamento' | 'usuario'>('rol');
+  const [assignTargetType, setAssignTargetType] = useState<'general' | 'rol' | 'departamento' | 'usuario'>('rol');
   const [assignRole, setAssignRole] = useState<string>(roles[0] || 'personal');
   const [assignDept, setAssignDept] = useState<string>(departamentos[0] || 'Ciencias');
   const [assignUser, setAssignUser] = useState<number>(
@@ -222,11 +222,18 @@ export const HorariosView: React.FC<HorariosViewProps> = ({ initialUsuarioId }) 
     asignarPlantilla({
       plantilla_id: assignTemplateId,
       usuario_id: assignTargetType === 'usuario' ? assignUser : null,
-      rol: assignTargetType === 'rol' ? assignRole : null,
+      rol: assignTargetType === 'general' ? 'general' : assignTargetType === 'rol' ? assignRole : null,
       departamento: assignTargetType === 'departamento' ? assignDept : null,
       fecha_inicio: assignStart,
       fecha_fin: assignEnd || null,
-      prioridad: assignTargetType === 'usuario' ? 30 : assignTargetType === 'departamento' ? 20 : 10,
+      prioridad:
+        assignTargetType === 'usuario'
+          ? 30
+          : assignTargetType === 'departamento'
+          ? 20
+          : assignTargetType === 'rol'
+          ? 10
+          : 5,
     });
   };
 
@@ -743,12 +750,19 @@ export const HorariosView: React.FC<HorariosViewProps> = ({ initialUsuarioId }) 
                     onChange={e => setAssignTargetType(e.target.value as any)}
                     className="w-full p-2.5 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg focus:outline-none focus:bg-white focus:border-[#0C5528]"
                   >
+                    <option value="general">Rol general (Todo el personal)</option>
                     <option value="rol">Rol estructural</option>
                     <option value="departamento">Departamento</option>
                     <option value="usuario">Empleado específico</option>
                   </select>
                 </div>
               </div>
+
+              {assignTargetType === 'general' && (
+                <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-lg text-[11px] text-[#0C5528] font-medium">
+                  Esta plantilla aplicará de forma general para todo el personal (docente, administrativo y obrero) y se mostrará en sus portales personales.
+                </div>
+              )}
 
               {assignTargetType === 'rol' && (
                 <div>
@@ -864,20 +878,13 @@ export const HorariosView: React.FC<HorariosViewProps> = ({ initialUsuarioId }) 
                 <tbody className="divide-y divide-[#E2E6E2]">
                   {assignments.map(asig => {
                     const template = templates.find(t => t.id === asig.plantilla_id);
-                    const user = asig.usuario_id
-                      ? users.find(u => u.id === asig.usuario_id)
-                      : null;
                     return (
                       <tr key={asig.id} className="hover:bg-[#F6F7F5]/60">
                         <td className="py-2.5 px-4 font-semibold text-[#141E19]">
                           {template?.nombre || `Plantilla #${asig.plantilla_id}`}
                         </td>
                         <td className="py-2.5 px-4 text-[#5A6760]">
-                          {user
-                            ? `${user.nombre} ${user.apellido}`
-                            : asig.departamento
-                            ? `Dpto: ${asig.departamento}`
-                            : `Rol: ${getRoleDisplayLabel(asig.rol || 'personal')}`}
+                          {getAssignmentScopeLabel(asig, users)}
                         </td>
                         <td className="py-2.5 px-4 text-[#5A6760] font-mono-tabular whitespace-nowrap">
                           {formatDateDMY(asig.fecha_inicio)}{' '}

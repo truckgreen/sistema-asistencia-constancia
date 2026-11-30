@@ -1,4 +1,4 @@
-import { RolUsuario, TipoEvento } from '../types';
+import { AsignacionHorario, RolUsuario, TipoEvento, Usuario } from '../types';
 
 const SPANISH_MONTHS_SHORT = [
   'ene',
@@ -43,6 +43,8 @@ export function formatTimeShort(isoOrDate?: string | null): string {
 
 export function getRoleDisplayLabel(role: RolUsuario | string): string {
   switch (role) {
+    case 'general':
+      return 'General (Todo el personal)';
     case 'directivo':
       return 'Dirección';
     case 'personal':
@@ -54,6 +56,41 @@ export function getRoleDisplayLabel(role: RolUsuario | string): string {
     default:
       return role;
   }
+}
+
+export function filterAssignmentsForUser(
+  assignments: AsignacionHorario[],
+  user?: Pick<Usuario, 'id' | 'rol' | 'departamento'> | null
+): AsignacionHorario[] {
+  if (!user) return [];
+  return assignments
+    .filter(a => {
+      if (a.usuario_id && a.usuario_id === user.id) return true;
+      if (!a.usuario_id && a.rol === 'general') return true;
+      if (!a.usuario_id && a.rol && a.rol === user.rol) return true;
+      if (!a.usuario_id && a.departamento && user.departamento && a.departamento === user.departamento) {
+        return true;
+      }
+      return false;
+    })
+    .sort((a, b) => (b.prioridad ?? 0) - (a.prioridad ?? 0));
+}
+
+export function getAssignmentScopeLabel(
+  asig: Pick<AsignacionHorario, 'usuario_id' | 'rol' | 'departamento'>,
+  users: Pick<Usuario, 'id' | 'nombre' | 'apellido'>[] = []
+): string {
+  if (asig.usuario_id) {
+    const found = users.find(u => u.id === asig.usuario_id);
+    return found ? `${found.nombre} ${found.apellido}` : `Empleado #${asig.usuario_id}`;
+  }
+  if (asig.departamento) {
+    return `Dpto: ${asig.departamento}`;
+  }
+  if (asig.rol === 'general') {
+    return 'General · Todo el personal';
+  }
+  return `Rol: ${getRoleDisplayLabel(asig.rol || 'personal')}`;
 }
 
 export type SemanticTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
@@ -122,9 +159,9 @@ export function getViewTitleMeta(view: string): { title: string; section: string
     case 'configuracion':
       return { title: 'Parámetros de Puntualidad', section: 'Sistema' };
     case 'personal':
-      return { title: 'Mi Jornada y Asistencia', section: 'Portal Docente' };
+      return { title: 'Mi Jornada y Asistencia', section: 'Portal del Personal' };
     case 'personal_horario':
-      return { title: 'Mis Clases y Horario', section: 'Portal Docente' };
+      return { title: 'Mis Clases y Horario', section: 'Portal del Personal' };
     default:
       return { title: 'Portal Institucional', section: 'La Constancia' };
   }

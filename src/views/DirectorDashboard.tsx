@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { Evento } from '../types';
+import { PdfAttachmentBadge } from '../components/PdfAttachmentBadge';
 import {
   formatDayMonthShort,
   formatDateDMY,
@@ -363,6 +364,9 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({ onNavigate
                           "{solicitud.observaciones}"
                         </p>
                       )}
+                      {solicitud.archivo_adjunto && (
+                        <PdfAttachmentBadge rawAttachment={solicitud.archivo_adjunto} compact />
+                      )}
                       <div className="flex gap-2 pt-1">
                         <button
                           type="button"
@@ -432,6 +436,9 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({ onNavigate
                         <p className="text-[11px] text-[#5A6760] italic border-t border-[#E2E6E2] pt-2">
                           "{permiso.observaciones}"
                         </p>
+                      )}
+                      {permiso.archivo_adjunto && (
+                        <PdfAttachmentBadge rawAttachment={permiso.archivo_adjunto} compact />
                       )}
                       <div className="flex gap-2 pt-1">
                         <button

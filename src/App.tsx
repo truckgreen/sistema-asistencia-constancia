@@ -52,6 +52,7 @@ export const AppContent: React.FC = () => {
   }
 
   const isDirectivo = currentUser.rol === 'directivo';
+  const canReviewSolicitudes = isDirectivo || currentUser.rol === 'administrativo';
   const viewMeta = getViewTitleMeta(currentView);
   const todayLabel = new Date().toLocaleDateString('es-VE', {
     weekday: 'short',
@@ -63,9 +64,13 @@ export const AppContent: React.FC = () => {
   const renderView = () => {
     switch (currentView) {
       case 'director':
-        return isDirectivo ? <DirectorDashboard onNavigate={handleNavigate} /> : <PersonalDashboard />;
+        return isDirectivo ? (
+          <DirectorDashboard onNavigate={handleNavigate} />
+        ) : (
+          <PersonalDashboard onNavigate={handleNavigate} />
+        );
       case 'personal':
-        return <PersonalDashboard />;
+        return <PersonalDashboard onNavigate={handleNavigate} />;
       case 'personal_horario':
         return <PersonalHorarioView />;
       case 'qr_station':
@@ -78,7 +83,11 @@ export const AppContent: React.FC = () => {
           />
         );
       case 'solicitudes':
-        return <DirectivoSolicitudesView onNavigate={handleNavigate} />;
+        return canReviewSolicitudes ? (
+          <DirectivoSolicitudesView onNavigate={handleNavigate} />
+        ) : (
+          <PersonalDashboard onNavigate={handleNavigate} />
+        );
       case 'horarios':
         return <HorariosView onNavigate={handleNavigate} initialUsuarioId={navParams?.usuario_id} />;
       case 'planificacion':
@@ -88,7 +97,11 @@ export const AppContent: React.FC = () => {
       case 'configuracion':
         return <ConfiguracionView />;
       default:
-        return isDirectivo ? <DirectorDashboard onNavigate={handleNavigate} /> : <PersonalDashboard />;
+        return isDirectivo ? (
+          <DirectorDashboard onNavigate={handleNavigate} />
+        ) : (
+          <PersonalDashboard onNavigate={handleNavigate} />
+        );
     }
   };
 

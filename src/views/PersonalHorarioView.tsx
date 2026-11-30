@@ -1,6 +1,11 @@
 import React, { useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { formatDateDMY } from '../utils/formatters';
+import {
+  filterAssignmentsForUser,
+  formatDateDMY,
+  getAssignmentScopeLabel,
+  getRoleDisplayLabel,
+} from '../utils/formatters';
 import { GraduationCap, Clock, BookOpen, Layers, MapPin } from 'lucide-react';
 
 export const PersonalHorarioView: React.FC = () => {
@@ -11,8 +16,11 @@ export const PersonalHorarioView: React.FC = () => {
   const dayNames = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
   const userAssignments = useMemo(() => {
-    return assignments.filter(a => a.usuario_id === userId);
-  }, [assignments, userId]);
+    return filterAssignmentsForUser(assignments, user).filter(asig => {
+      const tpl = templates.find(t => t.id === asig.plantilla_id);
+      return Boolean(tpl && tpl.activa !== false);
+    });
+  }, [assignments, templates, user]);
 
   const classesByCourse = useMemo(() => {
     const userClasses = classes.filter(c => c.usuario_id === userId);
@@ -43,7 +51,8 @@ export const PersonalHorarioView: React.FC = () => {
           Mis Clases y Horario Escolar
         </h1>
         <p className="text-sm text-[#5A6760] mt-1">
-          Prof. {user?.nombre} {user?.apellido} · {user?.departamento || 'Docente'}
+          {getRoleDisplayLabel(user?.rol || 'personal')} · {user?.nombre} {user?.apellido} ·{' '}
+          {user?.departamento || 'U.E. La Constancia'}
         </p>
       </div>
 
@@ -58,10 +67,11 @@ export const PersonalHorarioView: React.FC = () => {
           userAssignments.map(asig => {
             const template = templates.find(t => t.id === asig.plantilla_id);
             if (!template) return null;
+            const scopeLabel = getAssignmentScopeLabel(asig);
 
             return (
               <div key={asig.id} className="surface-panel overflow-hidden">
-                <div className="px-5 py-4 border-b border-[#E2E6E2] flex items-center justify-between">
+                <div className="px-5 py-4 border-b border-[#E2E6E2] flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="font-bold text-sm text-[#141E19]">{template.nombre}</h3>
                     <p className="text-xs text-[#5A6760] font-mono-tabular mt-0.5">
@@ -69,7 +79,9 @@ export const PersonalHorarioView: React.FC = () => {
                       {asig.fecha_fin ? `hasta ${formatDateDMY(asig.fecha_fin)}` : '(Indefinido)'}
                     </p>
                   </div>
-                  <span className="text-xs font-semibold text-[#0C5528]">Oficial</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-[#0C5528]">
+                    {scopeLabel}
+                  </span>
                 </div>
 
                 <div className="overflow-x-auto text-xs">

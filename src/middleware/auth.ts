@@ -68,3 +68,14 @@ export const requireDirectivo = (
   }
   return next();
 };
+
+export const requireReviewRole = (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  if (!req.authUser || (req.authUser.rol !== 'directivo' && req.authUser.rol !== 'administrativo')) {
+    return res.status(403).json({ error: 'Acceso restringido a Dirección o Personal Administrativo.' });
+  }
+  return next();
+};

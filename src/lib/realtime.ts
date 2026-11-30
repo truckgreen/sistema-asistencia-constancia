@@ -149,6 +149,22 @@ class RealtimeHub {
     }
   }
 
+  broadcastReviewersAndUser(targetUserId: number, payload: RealtimePayload, excludeClientId?: string) {
+    const serialized = JSON.stringify(payload);
+    for (const client of this.clients) {
+      if (excludeClientId && client.clientId === excludeClientId) continue;
+      if (
+        client.rol === 'directivo' ||
+        client.rol === 'administrativo' ||
+        client.userId === targetUserId
+      ) {
+        if (client.ws.readyState === WebSocket.OPEN) {
+          client.ws.send(serialized);
+        }
+      }
+    }
+  }
+
   broadcastDirectivoOnly(payload: RealtimePayload, excludeClientId?: string) {
     const serialized = JSON.stringify(payload);
     for (const client of this.clients) {

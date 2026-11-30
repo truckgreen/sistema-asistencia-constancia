@@ -7,7 +7,7 @@ import jsQR from 'jsqr';
 export async function generateQRCodeUrl(text: string): Promise<string> {
   try {
     return await QRCode.toDataURL(text, {
-      width: 320,
+      width: 440,
       margin: 2,
       color: {
         dark: '#0C5528',

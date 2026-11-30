@@ -285,6 +285,7 @@ export async function getAllBootstrapData(authUser: DbUserRow) {
   try {
     const cfg = await ensureSystemConfigExists();
     const isDirectivo = authUser.rol === 'directivo';
+    const canReviewSolicitudes = isDirectivo || authUser.rol === 'administrativo';
 
     const [
       allUsers,
@@ -298,7 +299,7 @@ export async function getAllBootstrapData(authUser: DbUserRow) {
     ] = await Promise.all([
       db.select().from(users).orderBy(asc(users.id)),
       db.select().from(events).orderBy(asc(events.id)),
-      isDirectivo
+      canReviewSolicitudes
         ? db.select().from(attendances).orderBy(desc(attendances.id))
         : db.select().from(attendances).where(eq(attendances.usuarioId, authUser.id)).orderBy(desc(attendances.id)),
       isDirectivo
@@ -309,7 +310,7 @@ export async function getAllBootstrapData(authUser: DbUserRow) {
       isDirectivo
         ? db.select().from(classSchedules).orderBy(asc(classSchedules.id))
         : db.select().from(classSchedules).where(eq(classSchedules.usuarioId, authUser.id)),
-      isDirectivo
+      canReviewSolicitudes
         ? db.select().from(permissions).orderBy(desc(permissions.id))
         : db.select().from(permissions).where(eq(permissions.usuarioId, authUser.id)).orderBy(desc(permissions.id)),
     ]);

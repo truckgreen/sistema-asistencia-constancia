@@ -2,12 +2,20 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { StatusTag } from '../components/StatusTag';
 import {
+  filterAssignmentsForUser,
   formatDateDMY,
   formatTimeShort,
+  getAssignmentScopeLabel,
   getAttendanceStatusPresentation,
   getEventTypeLabel,
   getRoleDisplayLabel,
 } from '../utils/formatters';
+import {
+  isPdfFilenameAndMime,
+  isValidPdfDataUrl,
+  MAX_PDF_BYTES,
+  serializePdfAttachment,
+} from '../utils/attachments';
 import {
   Clock,
   QrCode,
@@ -22,6 +30,10 @@ import {
   IdCard,
   Printer,
   X,
+  FileText,
+  Inbox,
+  Layers,
+  Trash2,
 } from 'lucide-react';
 import {
   generateQRCodeUrl,
@@ -31,12 +43,24 @@ import {
   playScanSuccessSound,
 } from '../utils/qrHelper';
 
-export const PersonalDashboard: React.FC = () => {
+interface PersonalDashboardProps {
+  onNavigate?: (view: string, params?: any) => void;
+}
+
+interface SelectedPdfState {
+  name: string;
+  size: number;
+  payload: string;
+}
+
+export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({ onNavigate }) => {
   const {
     currentUser,
     attendances,
     events,
     permissions,
+    assignments,
+    templates,
     config,
     registrarAsistencia,
     reportarInasistencia,
@@ -51,11 +75,13 @@ export const PersonalDashboard: React.FC = () => {
   const [permisoEnd, setPermisoEnd] = useState(todayIso);
   const [permisoMotivo, setPermisoMotivo] = useState('salud');
   const [permisoObs, setPermisoObs] = useState('');
-  const [permisoFile, setPermisoFile] = useState('');
+  const [permisoPdf, setPermisoPdf] = useState<SelectedPdfState | null>(null);
+  const [permisoPdfError, setPermisoPdfError] = useState<string | null>(null);
 
   const [inasistenciaMotivo, setInasistenciaMotivo] = useState('salud');
   const [inasistenciaObs, setInasistenciaObs] = useState('');
-  const [inasistenciaFile, setInasistenciaFile] = useState('');
+  const [inasistenciaPdf, setInasistenciaPdf] = useState<SelectedPdfState | null>(null);
+  const [inasistenciaPdfError, setInasistenciaPdfError] = useState<string | null>(null);
 
   const misRegistros = useMemo(() => {
     return attendances
@@ -72,6 +98,21 @@ export const PersonalDashboard: React.FC = () => {
   const misEventos = useMemo(() => {
     return events.filter(e => e.tipo !== 'clase' || e.profesor_id === userId);
   }, [events, userId]);
+
+  const userAssignments = useMemo(() => {
+    return filterAssignmentsForUser(assignments, user).filter(asig => {
+      const tpl = templates.find(t => t.id === asig.plantilla_id);
+      return Boolean(tpl && tpl.activa !== false);
+    });
+  }, [assignments, templates, user]);
+
+  const isAdministrativo = user?.rol === 'administrativo';
+  const pendingReviewCount = useMemo(() => {
+    if (!isAdministrativo) return 0;
+    const pendingPerm = permissions.filter(p => p.estado === 'Pendiente').length;
+    const pendingJust = attendances.filter(a => a.estado === 'Inasistencia Reportada').length;
+    return pendingPerm + pendingJust;
+  }, [isAdministrativo, permissions, attendances]);
 
   const [showQRModal, setShowQRModal] = useState(false);
   const [qrModalTab, setQrModalTab] = useState<'scan' | 'carnet'>('scan');
@@ -191,6 +232,50 @@ export const PersonalDashboard: React.FC = () => {
     };
   }, []);
 
+  const handlePdfSelect = (
+    file: File | undefined,
+    onSuccess: (pdf: SelectedPdfState) => void,
+    onError: (err: string | null) => void,
+    inputEl: HTMLInputElement
+  ) => {
+    onError(null);
+    if (!file) return;
+
+    if (!isPdfFilenameAndMime(file.name, file.type)) {
+      onError('Solo se permiten archivos en formato PDF (.pdf).');
+      inputEl.value = '';
+      return;
+    }
+
+    if (file.size > MAX_PDF_BYTES) {
+      onError('El archivo PDF no debe superar los 2 MB.');
+      inputEl.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!isValidPdfDataUrl(dataUrl)) {
+        onError('El archivo seleccionado no tiene una cabecera PDF válida.');
+        inputEl.value = '';
+        return;
+      }
+      try {
+        const payload = serializePdfAttachment(file.name, dataUrl);
+        onSuccess({ name: file.name, size: file.size, payload });
+      } catch (err: any) {
+        onError(err?.message || 'No se pudo adjuntar el archivo PDF.');
+        inputEl.value = '';
+      }
+    };
+    reader.onerror = () => {
+      onError('No se pudo leer el archivo PDF seleccionado.');
+      inputEl.value = '';
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSendPermiso = (e: React.FormEvent) => {
     e.preventDefault();
     solicitarPermiso({
@@ -199,10 +284,12 @@ export const PersonalDashboard: React.FC = () => {
       fecha_fin: permisoEnd,
       motivo: permisoMotivo,
       observaciones: permisoObs,
-      archivo_adjunto: permisoFile || 'constancia_adjunta.pdf',
+      archivo_adjunto: permisoPdf?.payload,
     });
     setShowPermisoModal(false);
     setPermisoObs('');
+    setPermisoPdf(null);
+    setPermisoPdfError(null);
   };
 
   const handleSendInasistencia = (e: React.FormEvent) => {
@@ -211,10 +298,12 @@ export const PersonalDashboard: React.FC = () => {
       usuario_id: userId,
       motivo: inasistenciaMotivo,
       observaciones: inasistenciaObs,
-      archivo_adjunto: inasistenciaFile || 'justificante_medico.pdf',
+      archivo_adjunto: inasistenciaPdf?.payload,
     });
     setShowInasistenciaModal(false);
     setInasistenciaObs('');
+    setInasistenciaPdf(null);
+    setInasistenciaPdfError(null);
   };
 
   return (
@@ -272,8 +361,61 @@ export const PersonalDashboard: React.FC = () => {
             <XCircle className="w-4 h-4" />
             <span>Reportar inasistencia</span>
           </button>
+
+          {isAdministrativo && onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('solicitudes')}
+              className="px-3.5 py-2 border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 font-semibold text-xs rounded-lg inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Inbox className="w-4 h-4 text-[#DF5C12]" />
+              <span>Revisar solicitudes ({pendingReviewCount})</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Active Assigned Schedules (General / Role / Personal) */}
+      {userAssignments.length > 0 && (
+        <section className="surface-panel p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 text-[#0C5528] flex items-center justify-center shrink-0 mt-0.5">
+              <Layers className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-[#141E19]">
+                Horarios institucionales asignados ({userAssignments.length})
+              </div>
+              <div className="flex flex-wrap items-center gap-2 mt-1">
+                {userAssignments.map(asig => {
+                  const tpl = templates.find(t => t.id === asig.plantilla_id);
+                  if (!tpl) return null;
+                  return (
+                    <span
+                      key={asig.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F6F7F5] border border-[#E2E6E2] text-[11px] font-medium text-[#141E19]"
+                    >
+                      <span className="font-semibold text-[#0C5528]">{tpl.nombre}</span>
+                      <span className="text-[#88948D]">·</span>
+                      <span className="text-[#5A6760]">{getAssignmentScopeLabel(asig)}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('personal_horario')}
+              className="px-3 py-1.5 border border-[#E2E6E2] bg-white hover:bg-[#F6F7F5] text-xs font-semibold text-[#0C5528] rounded-lg transition-ui cursor-pointer whitespace-nowrap self-start sm:self-center shrink-0"
+            >
+              Ver detalle de horario
+            </button>
+          )}
+        </section>
+      )}
 
       {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -687,16 +829,64 @@ export const PersonalDashboard: React.FC = () => {
 
               <div>
                 <label htmlFor="permiso-file" className="block font-semibold text-[#141E19] mb-1">
-                  Referencia de justificante (PDF / imagen)
+                  Adjuntar justificante (únicamente PDF)
                 </label>
-                <input
-                  id="permiso-file"
-                  type="text"
-                  value={permisoFile}
-                  onChange={e => setPermisoFile(e.target.value)}
-                  placeholder="Ej. constancia_medica.pdf"
-                  className="w-full p-2.5 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg focus:outline-none focus:bg-white focus:border-[#0C5528]"
-                />
+                {permisoPdf ? (
+                  <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-[#0C5528] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#141E19] truncate">{permisoPdf.name}</div>
+                        <div className="text-[11px] text-[#5A6760] font-mono-tabular">
+                          {(permisoPdf.size / 1024).toFixed(1)} KB · PDF validado
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Quitar archivo PDF de permiso"
+                      onClick={() => {
+                        setPermisoPdf(null);
+                        setPermisoPdfError(null);
+                      }}
+                      className="p-1.5 text-red-700 hover:bg-red-100 rounded-lg transition-ui cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <label
+                    htmlFor="permiso-file"
+                    className="flex flex-col items-center justify-center gap-1.5 p-3.5 bg-[#F6F7F5] hover:bg-emerald-50/50 border border-dashed border-[#C8D0C8] hover:border-[#0C5528] rounded-xl cursor-pointer transition-ui text-center"
+                  >
+                    <UploadCloud className="w-5 h-5 text-[#0C5528]" />
+                    <span className="font-semibold text-[#141E19]">
+                      Seleccionar archivo PDF
+                    </span>
+                    <span className="text-[11px] text-[#5A6760]">
+                      Solo formato .pdf (máximo 2 MB)
+                    </span>
+                    <input
+                      id="permiso-file"
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      onChange={e =>
+                        handlePdfSelect(
+                          e.target.files?.[0],
+                          setPermisoPdf,
+                          setPermisoPdfError,
+                          e.currentTarget
+                        )
+                      }
+                      className="sr-only"
+                    />
+                  </label>
+                )}
+                {permisoPdfError && (
+                  <p role="alert" className="text-[11px] text-red-700 font-medium mt-1.5">
+                    {permisoPdfError}
+                  </p>
+                )}
               </div>
 
               <button
@@ -763,16 +953,66 @@ export const PersonalDashboard: React.FC = () => {
 
               <div>
                 <label htmlFor="ina-file" className="block font-semibold text-[#141E19] mb-1">
-                  Referencia de justificante (PDF / imagen)
+                  Adjuntar justificante (únicamente PDF)
                 </label>
-                <input
-                  id="ina-file"
-                  type="text"
-                  value={inasistenciaFile}
-                  onChange={e => setInasistenciaFile(e.target.value)}
-                  placeholder="Ej. constancia_medica.pdf"
-                  className="w-full p-2.5 bg-[#F6F7F5] border border-[#E2E6E2] rounded-lg focus:outline-none focus:bg-white focus:border-[#0C5528]"
-                />
+                {inasistenciaPdf ? (
+                  <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-[#0C5528] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#141E19] truncate">
+                          {inasistenciaPdf.name}
+                        </div>
+                        <div className="text-[11px] text-[#5A6760] font-mono-tabular">
+                          {(inasistenciaPdf.size / 1024).toFixed(1)} KB · PDF validado
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Quitar archivo PDF de inasistencia"
+                      onClick={() => {
+                        setInasistenciaPdf(null);
+                        setInasistenciaPdfError(null);
+                      }}
+                      className="p-1.5 text-red-700 hover:bg-red-100 rounded-lg transition-ui cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <label
+                    htmlFor="ina-file"
+                    className="flex flex-col items-center justify-center gap-1.5 p-3.5 bg-[#F6F7F5] hover:bg-emerald-50/50 border border-dashed border-[#C8D0C8] hover:border-[#0C5528] rounded-xl cursor-pointer transition-ui text-center"
+                  >
+                    <UploadCloud className="w-5 h-5 text-red-700" />
+                    <span className="font-semibold text-[#141E19]">
+                      Seleccionar archivo PDF
+                    </span>
+                    <span className="text-[11px] text-[#5A6760]">
+                      Solo formato .pdf (máximo 2 MB)
+                    </span>
+                    <input
+                      id="ina-file"
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      onChange={e =>
+                        handlePdfSelect(
+                          e.target.files?.[0],
+                          setInasistenciaPdf,
+                          setInasistenciaPdfError,
+                          e.currentTarget
+                        )
+                      }
+                      className="sr-only"
+                    />
+                  </label>
+                )}
+                {inasistenciaPdfError && (
+                  <p role="alert" className="text-[11px] text-red-700 font-medium mt-1.5">
+                    {inasistenciaPdfError}
+                  </p>
+                )}
               </div>
 
               <button

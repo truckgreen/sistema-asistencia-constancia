@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { StatusTag } from '../components/StatusTag';
+import { PdfAttachmentBadge } from '../components/PdfAttachmentBadge';
 import { formatDateDMY, getAttendanceStatusPresentation } from '../utils/formatters';
 import {
   ArrowLeft,
@@ -8,7 +9,6 @@ import {
   CalendarCheck,
   CheckCircle2,
   XCircle,
-  Paperclip,
 } from 'lucide-react';
 
 interface DirectivoSolicitudesViewProps {
@@ -17,6 +17,7 @@ interface DirectivoSolicitudesViewProps {
 
 export const DirectivoSolicitudesView: React.FC<DirectivoSolicitudesViewProps> = ({ onNavigate }) => {
   const {
+    currentUser,
     attendances,
     permissions,
     users,
@@ -24,6 +25,8 @@ export const DirectivoSolicitudesView: React.FC<DirectivoSolicitudesViewProps> =
     rechazarInasistencia,
     resolverPermiso,
   } = useApp();
+
+  const isDirectivo = currentUser?.rol === 'directivo';
 
   const [tipoFiltro, setTipoFiltro] = useState<'todos' | 'justificaciones' | 'permisos'>('todos');
   const [estadoFiltro, setEstadoFiltro] = useState<string>('todos');
@@ -81,11 +84,11 @@ export const DirectivoSolicitudesView: React.FC<DirectivoSolicitudesViewProps> =
 
         <button
           type="button"
-          onClick={() => onNavigate('director')}
+          onClick={() => onNavigate(isDirectivo ? 'director' : 'personal')}
           className="px-3.5 py-2 border border-[#E2E6E2] bg-white hover:bg-[#F1F3F0] text-[#141E19] font-semibold text-xs rounded-lg inline-flex items-center gap-1.5 transition-ui cursor-pointer self-start sm:self-auto whitespace-nowrap"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Volver a resumen</span>
+          <span>{isDirectivo ? 'Volver a resumen' : 'Volver a mi portal'}</span>
         </button>
       </div>
 
@@ -177,10 +180,7 @@ export const DirectivoSolicitudesView: React.FC<DirectivoSolicitudesViewProps> =
                             </div>
                           )}
                           {item.archivo_adjunto && (
-                            <div className="inline-flex items-center gap-1 mt-1 text-[11px] text-[#0C5528] font-medium">
-                              <Paperclip className="w-3 h-3" />
-                              <span>{item.archivo_adjunto}</span>
-                            </div>
+                            <PdfAttachmentBadge rawAttachment={item.archivo_adjunto} />
                           )}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
@@ -278,10 +278,7 @@ export const DirectivoSolicitudesView: React.FC<DirectivoSolicitudesViewProps> =
                             </div>
                           )}
                           {permiso.archivo_adjunto && (
-                            <div className="inline-flex items-center gap-1 mt-1 text-[11px] text-[#0C5528] font-medium">
-                              <Paperclip className="w-3 h-3" />
-                              <span>{permiso.archivo_adjunto}</span>
-                            </div>
+                            <PdfAttachmentBadge rawAttachment={permiso.archivo_adjunto} />
                           )}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">

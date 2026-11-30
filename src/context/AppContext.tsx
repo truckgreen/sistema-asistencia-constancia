@@ -568,14 +568,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { hora_entrada: personal.hora_entrada, hora_salida: personal.hora_salida };
     }
 
-    const validAssignments = assignments.filter(asig => {
-      const startOk = asig.fecha_inicio <= fechaStr;
-      const endOk = !asig.fecha_fin || asig.fecha_fin >= fechaStr;
-      const targetOk =
-        asig.usuario_id === usuario.id ||
-        (!asig.usuario_id && (asig.departamento === usuario.departamento || asig.rol === usuario.rol));
-      return startOk && endOk && targetOk;
-    });
+    const validAssignments = assignments
+      .filter(asig => {
+        const startOk = asig.fecha_inicio <= fechaStr;
+        const endOk = !asig.fecha_fin || asig.fecha_fin >= fechaStr;
+        const targetOk =
+          asig.usuario_id === usuario.id ||
+          (!asig.usuario_id &&
+            (asig.rol === 'general' ||
+              asig.departamento === usuario.departamento ||
+              asig.rol === usuario.rol));
+        return startOk && endOk && targetOk;
+      })
+      .sort((a, b) => (b.prioridad ?? 0) - (a.prioridad ?? 0));
 
     for (const asig of validAssignments) {
       const template = templates.find(t => t.id === asig.plantilla_id && t.activa);
